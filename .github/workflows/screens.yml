@@ -1,0 +1,68 @@
+name: Check screens
+
+# Runs the unit and UI tests on a simulated iPhone 13 and keeps the screenshots.
+# macOS 15 is used because its iOS 18 looks closer to iOS 17 than iOS 26 does.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "hans/**"
+      - "hansTests/**"
+      - "hansUITests/**"
+      - "project.yml"
+      - ".github/workflows/screens.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Generate Xcode project
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+
+      - name: Run tests
+        run: |
+          runtime=$(xcrun simctl list runtimes | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-18-[0-9]*" | sort -V | tail -1)
+          test -n "$runtime" || { echo "No iOS 18 simulator found"; exit 1; }
+          device=$(xcrun simctl create "hans iPhone 13" com.apple.CoreSimulator.SimDeviceType.iPhone-13 "$runtime")
+          xcrun simctl list devices | grep -B20 "hans iPhone 13" | grep -e "--" -e "hans"
+          xcrun simctl bootstatus "$device" -b
+          options=(-project hans.xcodeproj -scheme hans -destination "id=$device" -derivedDataPath build)
+          xcodebuild build-for-testing "${options[@]}" CODE_SIGNING_ALLOWED=NO
+
+          xcrun simctl ui "$device" appearance light
+          TEST_RUNNER_APPEARANCE=light xcodebuild test-without-building "${options[@]}" \
+            -resultBundlePath build/light.xcresult
+
+          xcrun simctl ui "$device" appearance dark
+          TEST_RUNNER_APPEARANCE=dark xcodebuild test-without-building "${options[@]}" \
+            -resultBundlePath build/dark.xcresult \
+            -only-testing:hansUITests/ScreensTests/testWalkThrough
+
+      - name: Export screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          for name in light dark; do
+            if [ -d "build/$name.xcresult" ]; then
+              xcrun xcresulttool export attachments --path "build/$name.xcresult" --output-path "screens/$name"
+            fi
+          done
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: screens
+          path: screens
+          retention-days: 7

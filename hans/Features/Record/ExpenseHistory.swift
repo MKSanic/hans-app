@@ -1,0 +1,112 @@
+import SwiftData
+import SwiftUI
+
+/// Today's expenses, then every earlier day, newest first.
+struct ExpenseHistory: View {
+    let today: LocalDay
+    let onSelect: (Expense) -> Void
+
+    @Query(sort: \Expense.createdAt, order: .reverse) private var expenses: [Expense]
+
+    var body: some View {
+        let days = Dictionary(grouping: expenses, by: \.day)
+        let todays = days[today.key] ?? []
+        VStack(alignment: .leading, spacing: 28) {
+            DaySection(title: "Today", totalID: "today-total", expenses: todays, onSelect: onSelect)
+                .sensoryFeedback(trigger: todays.count) { old, new in
+                    new > old ? .success : nil
+                }
+
+            LazyVStack(alignment: .leading, spacing: 28) {
+                ForEach(days.keys.filter { $0 != today.key }.sorted(by: >), id: \.self) { key in
+                    DaySection(
+                        title: LocalDay(key: key).title(today: today),
+                        totalID: "total-\(key)",
+                        expenses: days[key] ?? [],
+                        onSelect: onSelect
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// One day's total and its expenses.
+private struct DaySection: View {
+    let title: String
+    let totalID: String
+    let expenses: [Expense]
+    let onSelect: (Expense) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text(Money.format(cents: expenses.totalCents))
+                    .font(.title3.bold())
+                    .monospacedDigit()
+                    .accessibilityIdentifier(totalID)
+            }
+
+            if expenses.isEmpty {
+                Text("Nothing recorded yet")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                list
+            }
+        }
+    }
+
+    private var list: some View {
+        VStack(spacing: 0) {
+            ForEach(expenses) { expense in
+                if expense.id != expenses.first?.id {
+                    Divider().padding(.leading, 56)
+                }
+                row(expense)
+            }
+        }
+        .background(Theme.surface, in: .rect(cornerRadius: Theme.cornerRadius))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.cornerRadius)
+                .strokeBorder(Theme.border)
+        }
+    }
+
+    private func row(_ expense: Expense) -> some View {
+        let amount = Money.format(cents: expense.cents)
+        let time = expense.createdAt.formatted(date: .omitted, time: .shortened)
+        return Button {
+            onSelect(expense)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: expense.category.symbolName)
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(expense.category.name)
+                        .foregroundStyle(.primary)
+                    Text(time)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(amount)
+                    .fontWeight(.medium)
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 60)
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("\(expense.category.name), \(amount), \(time)")
+        .accessibilityHint("Edits this expense")
+        .accessibilityIdentifier("expense-\(expense.category.rawValue)")
+    }
+}

@@ -1,0 +1,245 @@
+import UIKit
+import XCTest
+
+/// Records expenses the way a person would and keeps a screenshot of each one.
+final class ScreensTests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    /// Launches with an empty store of its own, separate from the normal data.
+    private func launchApp() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["HANS_TEST_STORE"] = UUID().uuidString
+        app.launch()
+        return app
+    }
+
+    private func enter(_ digits: [Int], in app: XCUIApplication) {
+        for digit in digits { app.buttons["key-\(digit)"].tap() }
+    }
+
+    private func add(_ category: String, _ digits: [Int], in app: XCUIApplication) {
+        app.buttons["category-\(category)"].tap()
+        XCTAssertTrue(app.staticTexts["amount"].waitForExistence(timeout: 5))
+        enter(digits, in: app)
+        app.buttons["Add expense"].tap()
+        XCTAssertTrue(app.staticTexts["amount"].waitForNonExistence(timeout: 5))
+    }
+
+    func testEveryCategoryOpensItsSheet() {
+        let app = launchApp()
+        let categories = [
+            "food": "Food", "snack": "Snack", "transport": "Transport",
+            "groceries": "Groceries", "fun": "Fun", "gift": "Gift", "oneOff": "One-off",
+        ]
+        for (id, name) in categories {
+            let tile = app.buttons["category-\(id)"]
+            XCTAssertTrue(tile.waitForExistence(timeout: 5), id)
+            XCTAssertEqual(tile.label, name)
+            tile.tap()
+            XCTAssertTrue(app.staticTexts["amount"].waitForExistence(timeout: 5), id)
+            XCTAssertEqual(app.staticTexts["amount"].label, "$0.00")
+            app.buttons["Cancel"].tap()
+            XCTAssertTrue(app.staticTexts["amount"].waitForNonExistence(timeout: 5), id)
+        }
+        XCTAssertEqual(app.staticTexts["today-total"].label, "$0.00", "Cancel records nothing")
+    }
+
+    func testCategoryOrder() {
+        let app = launchApp()
+        XCTAssertTrue(app.buttons["category-food"].waitForExistence(timeout: 10))
+        let frame = { (id: String) in app.buttons["category-\(id)"].frame }
+        let rows = [["snack", "transport"], ["groceries", "fun"], ["gift", "oneOff"]]
+        for (index, row) in rows.enumerated() {
+            XCTAssertEqual(frame(row[0]).minY, frame(row[1]).minY, accuracy: 1)
+            XCTAssertLessThan(frame(row[0]).maxX, frame(row[1]).minX)
+            let below = index + 1 < rows.count ? rows[index + 1][0] : "food"
+            XCTAssertLessThan(frame(row[0]).maxY, frame(below).minY)
+        }
+        XCTAssertGreaterThan(frame("food").width, frame("snack").width * 1.9)
+    }
+
+    func testExpensesSurviveRestartAndCanBeEditedAndDeleted() {
+        let app = launchApp()
+        let total = app.staticTexts["today-total"]
+        add("food", [1, 2, 5, 0], in: app)
+        add("snack", [3, 0, 0], in: app)
+        XCTAssertEqual(total.label, "$15.50")
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(total.waitForExistence(timeout: 10))
+        XCTAssertEqual(total.label, "$15.50")
+
+        app.swipeUp()
+        app.buttons["expense-food"].tap()
+        XCTAssertTrue(app.staticTexts["amount"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["amount"].label, "$12.50")
+        app.buttons["key-delete"].tap()
+        app.buttons["category-menu"].tap()
+        app.buttons["Gift"].firstMatch.tap()
+        let save = app.buttons["Save changes"]
+        let menuClosed = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: save)
+        wait(for: [menuClosed], timeout: 5)
+        capture("edit")
+        save.tap()
+        XCTAssertTrue(app.buttons["expense-gift"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["expense-food"].exists)
+        XCTAssertEqual(total.label, "$4.25")
+
+        XCTAssertTrue(app.staticTexts["amount"].waitForNonExistence(timeout: 5))
+        app.buttons["expense-snack"].tap()
+        app.buttons["Delete expense"].tap()
+        XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: 5))
+        capture("edit-delete")
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["expense-snack"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(total.label, "$1.25")
+    }
+
+    /// Uses the real system save and open screens.
+    func testBackupBringsBackADeletedExpense() {
+        let app = launchApp()
+        let total = app.staticTexts["today-total"]
+        add("food", [1, 2, 5, 0], in: app)
+
+        app.tabBars.buttons["Overview"].tap()
+        app.buttons["Back up now"].tap()
+        // iOS labels this button "Move" or "Save", depending on its version.
+        let save = app.buttons.matching(NSPredicate(format: "label IN {'Move', 'Save'}")).firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 20))
+        capture("backup-1-save")
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        let backedUp = expectation(
+            for: NSPredicate(format: "label BEGINSWITH 'Last backup'"),
+            evaluatedWith: app.staticTexts["backup-status"]
+        )
+        wait(for: [backedUp], timeout: 10)
+
+        app.tabBars.buttons["Record"].tap()
+        app.swipeUp()
+        app.buttons["expense-food"].tap()
+        app.buttons["Delete expense"].tap()
+        XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: 5))
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["expense-food"].waitForNonExistence(timeout: 5))
+
+        app.tabBars.buttons["Overview"].tap()
+        app.buttons["Restore from a file"].tap()
+        let file = app.cells.containing(NSPredicate(format: "label CONTAINS 'hans backup'")).firstMatch
+        let found = file.waitForExistence(timeout: 20)
+        capture("backup-2-open")
+        XCTAssertTrue(found)
+        file.tap()
+        let restore = app.alerts.buttons["Restore"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 10))
+        capture("backup-3-confirm")
+        restore.tap()
+        XCTAssertTrue(app.staticTexts["restore-result"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["restore-result"].label, "Restored 1 expense.")
+        capture("backup-4-restored")
+        app.tabBars.buttons["Record"].tap()
+        XCTAssertEqual(total.label, "$12.50")
+    }
+
+    /// Opens hans the next day: yesterday's expense is still listed, and a new
+    /// backup is made in the folder chosen the day before.
+    func testNextDayKeepsExpensesAndBacksUp() {
+        let app = launchApp()
+        add("food", [1, 2, 5, 0], in: app)
+        app.tabBars.buttons["Overview"].tap()
+        app.buttons["Back up every day"].tap()
+        let open = app.buttons["Open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 20))
+        // The folder screen starts on Recents, which has nothing to choose.
+        app.tabBars.buttons["Browse"].tap()
+        let onMyIPhone = app.cells.containing(.staticText, identifier: "On My iPhone").firstMatch
+        if !open.isEnabled, onMyIPhone.waitForExistence(timeout: 5) { onMyIPhone.tap() }
+        let canOpen = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: open)
+        let isReady = XCTWaiter.wait(for: [canOpen], timeout: 10) == .completed
+        capture("daily-1-folder")
+        XCTAssertTrue(isReady)
+        open.tap()
+        let status = app.staticTexts["backup-status"]
+        let backedUp = expectation(for: NSPredicate(format: "label BEGINSWITH 'Last backup'"), evaluatedWith: status)
+        wait(for: [backedUp], timeout: 10)
+        XCTAssertTrue(app.buttons["Change daily backup folder"].exists)
+        let firstBackup = status.label
+        capture("daily-2-on")
+
+        app.terminate()
+        app.launchEnvironment["HANS_TEST_DAYS_LATER"] = "1"
+        app.launch()
+        XCTAssertTrue(app.staticTexts["today-total"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["today-total"].label, "$0.00")
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts["Yesterday"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["expense-food"].exists)
+        capture("daily-3-yesterday")
+
+        app.tabBars.buttons["Overview"].tap()
+        let backedUpAgain = expectation(
+            for: NSPredicate(format: "label BEGINSWITH 'Last backup' AND label != %@", firstBackup),
+            evaluatedWith: status
+        )
+        wait(for: [backedUpAgain], timeout: 10)
+        XCTAssertFalse(app.staticTexts["backup-failed"].exists)
+        capture("daily-4-next-day")
+    }
+
+    /// The workflow sets the simulator's appearance and passes its name in.
+    func testWalkThrough() throws {
+        let name = ProcessInfo.processInfo.environment["APPEARANCE"] ?? "light"
+        let app = launchApp()
+
+        let food = app.buttons["category-food"]
+        XCTAssertTrue(food.waitForExistence(timeout: 10))
+        XCTAssertTrue(food.isHittable, "All categories fit without scrolling")
+        capture("\(name)-1-record")
+        XCTAssertEqual(try backgroundIsDark(), name == "dark", "Wrong appearance")
+
+        food.tap()
+        let amount = app.staticTexts["amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Add expense"].isEnabled, "$0.00 can't be added")
+        enter([1, 2, 5, 0, 7], in: app)
+        XCTAssertEqual(amount.label, "$125.07")
+        app.buttons["key-delete"].tap()
+        XCTAssertEqual(amount.label, "$12.50")
+        capture("\(name)-2-amount")
+
+        app.buttons["Add expense"].tap()
+        XCTAssertTrue(amount.waitForNonExistence(timeout: 5))
+        add("transport", [1, 8, 0], in: app)
+        XCTAssertEqual(app.staticTexts["today-total"].label, "$14.30")
+        capture("\(name)-4-recorded")
+        app.swipeUp()
+        capture("\(name)-5-list")
+        app.tabBars.buttons["Overview"].tap()
+        XCTAssertTrue(app.staticTexts["backup-status"].waitForExistence(timeout: 5))
+        capture("\(name)-3-overview")
+    }
+
+    /// Samples one background pixel near the left edge, halfway down.
+    private func backgroundIsDark() throws -> Bool {
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let point = CGRect(x: 6, y: image.height / 2, width: 1, height: 1)
+        let pixel = try XCTUnwrap(image.cropping(to: point))
+        var gray: UInt8 = 0
+        let context = try XCTUnwrap(CGContext(
+            data: &gray, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ))
+        context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return gray < 128
+    }
+
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
