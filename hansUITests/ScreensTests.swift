@@ -129,6 +129,12 @@ final class ScreensTests: XCTestCase {
         app.tabBars.buttons["Overview"].tap()
         app.buttons["Restore from a file"].tap()
         let file = app.cells.containing(NSPredicate(format: "label CONTAINS 'hans backup'")).firstMatch
+        // The screen can start on Recents, which doesn't always list the new file.
+        if !file.waitForExistence(timeout: 10) {
+            app.tabBars.buttons["Browse"].tap()
+            let onMyIPhone = app.cells.containing(.staticText, identifier: "On My iPhone").firstMatch
+            if !file.waitForExistence(timeout: 5), onMyIPhone.exists { onMyIPhone.tap() }
+        }
         let found = file.waitForExistence(timeout: 20)
         capture("backup-2-open")
         XCTAssertTrue(found)
