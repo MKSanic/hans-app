@@ -3,7 +3,7 @@
 **Document purpose:** Product and technical handoff for the `hans` iOS
 app.\
 **Project status:** Experimental, growing in small steps. Phase 1 and the
-weekly budget are built (version 0.5.0). See section 5 for what comes next.\
+weekly budget are built (version 0.5.1). See section 5 for what comes next.\
 **Working name:** `hans` (lowercase).
 
 ------------------------------------------------------------------------
@@ -109,8 +109,16 @@ expense from any day can still be edited or deleted.*
         projection or the share applies from the current month onwards.
     -   No budget is shown until a projected income is entered.
 -   All seven categories count towards the budget.
--   When the week goes over budget, that day's total turns red, and so do
-    later days with spending in the same week. Days before it don't.
+-   A day's total is coloured by the week's spending up to and including
+    that day (chosen by the user on 30 Dec 2026, replacing plain red):
+    -   **Green:** within the budget for the days so far.
+    -   **Yellow:** ahead of the days so far, but within the week's budget.
+    -   **Orange:** over the week's budget.
+    -   **Bright red:** over 1.5 times it.
+    -   **Dark red:** over twice it.
+    -   Exactly on a limit still counts as within it. The budget for the
+        days so far counts each day whole, not by the hour. Without a budget
+        there is no colour.
 -   The budget week begins on **Monday**.
 -   No rollover: unused budget does not carry into the next week.
 -   Prorated subscription costs are deducted from the weekly budget:
@@ -501,7 +509,8 @@ Test it in actual daily use before expanding the system.
 ### Phase 2 --- Daily ledger and weekly budget (in progress)
 
 Built in 0.5.0: the weekly budget from monthly income, spent and left on
-Overview, red day totals when over budget, and optional expense details.
+Overview, and optional expense details.
+Built in 0.5.1: day totals coloured by pace.
 **Still to check on the iPhone:** that existing expenses are all there after
 updating, and that a backup from 0.4.0 still restores.
 

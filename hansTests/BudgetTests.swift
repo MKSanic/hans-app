@@ -25,7 +25,7 @@ final class BudgetTests: XCTestCase {
     func testNoBudgetUntilItIsSetUp() {
         let budget = Budget(incomes: [.init(month: 202612, cents: 300_000)], plans: [])
         XCTAssertNil(budget.week(containing: LocalDay(key: 20261230)))
-        XCTAssertEqual(budget.overBudgetDays(totals: [20261230: 999_999]), [])
+        XCTAssertNil(budget.pace(on: LocalDay(key: 20261230), totals: [20261230: 999_999]))
     }
 
     func testFourWeeksOfFebruaryAddUpToExactlyHalfTheIncome() {
@@ -61,15 +61,43 @@ final class BudgetTests: XCTestCase {
         XCTAssertEqual(after.week(containing: LocalDay(key: 20270101))?.budgetCents, 4 * 3_100 + 3 * 12_400)
     }
 
-    func testDaysTurnRedOnceTheWeekIsOverBudget() {
-        let budget = Budget(incomes: [], plans: [plan(202612, 192_200)]) // $217 a week
-        let totals = [
-            20261214: 21_700, // exactly on budget
-            20261216: 1, // now over
-            20261220: 500, // still over, on Sunday
-            20261221: 21_700, // a new week starts fresh
+    func testPaceChangesExactlyPastEachLimit() {
+        let budget = Budget(incomes: [], plans: [plan(202612, 192_200)]) // $31 a day, $217 a week
+        let wednesday = LocalDay(key: 20261216)
+        let limits: [(Int, Budget.Pace, Budget.Pace)] = [
+            (3 * 3_100, .onTrack, .ahead),
+            (21_700, .ahead, .over),
+            (32_550, .over, .farOver),
+            (43_400, .farOver, .doubleOver),
         ]
-        XCTAssertEqual(budget.overBudgetDays(totals: totals), [20261216, 20261220])
+        for (cents, atLimit, pastLimit) in limits {
+            XCTAssertEqual(budget.pace(on: wednesday, totals: [wednesday.key: cents]), atLimit)
+            XCTAssertEqual(budget.pace(on: wednesday, totals: [wednesday.key: cents + 1]), pastLimit)
+        }
+    }
+
+    func testPaceFollowsTheWeekSoFar() {
+        let budget = Budget(incomes: [], plans: [plan(202612, 192_200)])
+        let totals = [
+            20261213: 99_999, // the Sunday before doesn't count
+            20261214: 5_000, // $50 against $31
+            20261216: 1_000, // $60 against $93
+            20261220: 20_000, // $260 against $217
+        ]
+        func pace(_ key: Int) -> Budget.Pace? { budget.pace(on: LocalDay(key: key), totals: totals) }
+        XCTAssertEqual(pace(20261214), .ahead)
+        XCTAssertEqual(pace(20261215), .onTrack, "A day without spending catches up")
+        XCTAssertEqual(pace(20261216), .onTrack, "Later spending doesn't change earlier days")
+        XCTAssertEqual(pace(20261220), .over)
+        XCTAssertEqual(pace(20261221), .onTrack, "A new week starts fresh")
+    }
+
+    func testPaceUsesEachDaysOwnMonth() {
+        // $31 a day in December and $124 a day in January.
+        let budget = Budget(incomes: [], plans: [plan(202612, 192_200), plan(202701, 768_800)])
+        let totals = [20261231: 12_401]
+        XCTAssertEqual(budget.pace(on: LocalDay(key: 20261231), totals: totals), .ahead)
+        XCTAssertEqual(budget.pace(on: LocalDay(key: 20270101), totals: totals), .onTrack)
     }
 }
 

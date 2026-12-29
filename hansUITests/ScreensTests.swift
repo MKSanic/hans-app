@@ -263,14 +263,32 @@ final class ScreensTests: XCTestCase {
         XCTAssertNotEqual(budget.label, projected)
         XCTAssertTrue(app.buttons["income-received"].label.contains("$4000.00"))
 
+        let budgetLabel = budget.label
         let total = app.staticTexts["today-total"]
         app.tabBars.buttons["Record"].tap()
-        XCTAssertNotEqual(total.value as? String, "Over the weekly budget")
         app.swipeDown()
-        add("oneOff", [2, 0, 0, 0, 0, 0], in: app)
-        XCTAssertEqual(total.value as? String, "Over the weekly budget")
-        app.swipeUp()
-        capture("\(name)-8-red")
+        XCTAssertEqual(total.value as? String, "On track this week")
+        capture("\(name)-8a-green")
+        // The budget depends on today's date, so spend up to a share of it.
+        let weekly = (Double(budgetLabel.filter { $0.isNumber || $0 == "." }) ?? 0) * 100
+        XCTAssertGreaterThan(weekly, 0)
+        var steps = [
+            ("8c-orange", 1.2, "Over the weekly budget"),
+            ("8d-bright-red", 1.7, "Over 1.5 times the weekly budget"),
+            ("8e-dark-red", 2.2, "Over twice the weekly budget"),
+        ]
+        // On Sunday the days so far are the whole week, so there is no yellow.
+        if Calendar.current.component(.weekday, from: Date()) != 1 {
+            steps.insert(("8b-yellow", 0.95, "Ahead of this week's budget"), at: 0)
+        }
+        var spent = 1_430
+        for (step, share, value) in steps {
+            let cents = Int(weekly * share) - spent
+            spent += cents
+            add("oneOff", String(cents).compactMap(\.wholeNumberValue), in: app)
+            XCTAssertEqual(total.value as? String, value)
+            capture("\(name)-\(step)")
+        }
         app.tabBars.buttons["Overview"].tap()
         XCTAssertEqual(app.staticTexts["budget-state"].label, "over budget")
         capture("\(name)-9-over")

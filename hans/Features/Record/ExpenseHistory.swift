@@ -12,15 +12,15 @@ struct ExpenseHistory: View {
 
     var body: some View {
         let days = Dictionary(grouping: expenses, by: \.day)
-        let overBudget = Budget(incomes: incomes, plans: plans)
-            .overBudgetDays(totals: days.mapValues(\.totalCents))
+        let budget = Budget(incomes: incomes, plans: plans)
+        let totals = days.mapValues(\.totalCents)
         let todays = days[today.key] ?? []
         VStack(alignment: .leading, spacing: 28) {
             DaySection(
                 title: "Today",
                 totalID: "today-total",
                 expenses: todays,
-                isOverBudget: overBudget.contains(today.key),
+                pace: budget.pace(on: today, totals: totals),
                 onSelect: onSelect
             )
                 .sensoryFeedback(trigger: todays.count) { old, new in
@@ -33,7 +33,7 @@ struct ExpenseHistory: View {
                         title: LocalDay(key: key).title(today: today),
                         totalID: "total-\(key)",
                         expenses: days[key] ?? [],
-                        isOverBudget: overBudget.contains(key),
+                        pace: budget.pace(on: LocalDay(key: key), totals: totals),
                         onSelect: onSelect
                     )
                 }
@@ -47,7 +47,7 @@ private struct DaySection: View {
     let title: String
     let totalID: String
     let expenses: [Expense]
-    let isOverBudget: Bool
+    let pace: Budget.Pace?
     let onSelect: (Expense) -> Void
 
     var body: some View {
@@ -60,8 +60,8 @@ private struct DaySection: View {
                 Text(Money.format(cents: expenses.totalCents))
                     .font(.title3.bold())
                     .monospacedDigit()
-                    .foregroundStyle(isOverBudget ? Theme.overBudget : Color.primary)
-                    .accessibilityValue(isOverBudget ? "Over the weekly budget" : "")
+                    .foregroundStyle(pace?.color ?? Color.primary)
+                    .accessibilityValue(pace?.description ?? "")
                     .accessibilityIdentifier(totalID)
             }
 
@@ -132,5 +132,28 @@ private struct DaySection: View {
         )
         .accessibilityHint("Edits this expense")
         .accessibilityIdentifier("expense-\(expense.category.rawValue)")
+    }
+}
+
+private extension Budget.Pace {
+    var color: Color {
+        switch self {
+        case .onTrack: Theme.onTrack
+        case .ahead: Theme.ahead
+        case .over: Theme.over
+        case .farOver: Theme.farOver
+        case .doubleOver: Theme.doubleOver
+        }
+    }
+
+    /// Read out by VoiceOver, which can't show the colour.
+    var description: String {
+        switch self {
+        case .onTrack: "On track this week"
+        case .ahead: "Ahead of this week's budget"
+        case .over: "Over the weekly budget"
+        case .farOver: "Over 1.5 times the weekly budget"
+        case .doubleOver: "Over twice the weekly budget"
+        }
     }
 }

@@ -17,9 +17,25 @@ struct Budget {
 
     struct Week {
         let days: [LocalDay]
-        let budgetCents: Int
+        /// Each day's part of the budget, in the same order as `days`.
+        let shares: [Int]
+        var budgetCents: Int { shares.reduce(0, +) }
         /// The months in this week that have no real income yet.
         let projectedMonths: [Month]
+    }
+
+    /// How the week's spending so far compares with its budget.
+    enum Pace: Equatable {
+        /// Within the budget for the days so far.
+        case onTrack
+        /// Ahead of the days so far, but within the whole week's budget.
+        case ahead
+        /// Over the week's budget.
+        case over
+        /// More than 1.5 times the week's budget.
+        case farOver
+        /// More than twice the week's budget.
+        case doubleOver
     }
 
     static let defaultSpendingPercent = 50
@@ -50,23 +66,23 @@ struct Budget {
         for month in days.map(\.month) where income(for: month) == nil && !projected.contains(month) {
             projected.append(month)
         }
-        return Week(days: days, budgetCents: shares.reduce(0, +), projectedMonths: projected)
+        return Week(days: days, shares: shares, projectedMonths: projected)
     }
 
-    /// The days with spending on which the week's running total was over its
-    /// budget. Takes and returns `LocalDay` keys.
-    func overBudgetDays(totals: [Int: Int]) -> Set<Int> {
-        var result: Set<Int> = []
-        for monday in Set(totals.keys.map { LocalDay(key: $0).week[0] }) {
-            guard let week = week(containing: monday) else { continue }
-            var spent = 0
-            for day in week.days {
-                guard let total = totals[day.key] else { continue }
-                spent += total
-                if spent > week.budgetCents { result.insert(day.key) }
-            }
+    /// Compares the week's spending up to and including a day with the budget for
+    /// those days. Totals are by `LocalDay` key. Nil until the budget is set up.
+    func pace(on day: LocalDay, totals: [Int: Int]) -> Pace? {
+        guard let week = week(containing: day) else { return nil }
+        var spent = 0
+        var budgetSoFar = 0
+        for (weekDay, share) in zip(week.days, week.shares) where weekDay.key <= day.key {
+            spent += totals[weekDay.key] ?? 0
+            budgetSoFar += share
         }
-        return result
+        if spent > week.budgetCents * 2 { return .doubleOver }
+        if spent * 2 > week.budgetCents * 3 { return .farOver }
+        if spent > week.budgetCents { return .over }
+        return spent > budgetSoFar ? .ahead : .onTrack
     }
 
     /// Whole cents, spread so that a month's days add up to exactly its total.

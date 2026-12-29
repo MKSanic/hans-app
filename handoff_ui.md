@@ -4,7 +4,7 @@
 the `hans` iOS app.\
 **Project name:** `hans` (always lowercase).\
 **Status:** The Record and Overview screens are built and in use (version
-0.5.0). Sections 8 and 9 say what to check and what is still open.
+0.5.1). Sections 8 and 9 say what to check and what is still open.
 
 ------------------------------------------------------------------------
 
@@ -71,10 +71,14 @@ colours are set in `hans/Design/Theme.swift`:
 | Surface    | `#FFFFFF` | `#2E3238` |
 | Border     | `#DFE2E7` | `#3E434B` |
 | Accent     | `#4A6F94` | `#9DBEDC` |
-| Over budget | `#C0362C` | `#FF8A80` |
+| Total: green | `#2E7D4F` | `#7CCB95` |
+| Total: yellow | `#A17A00` | `#F2D05C` |
+| Total: orange | `#CF5A00` | `#FF9F45` |
+| Total: bright red | `#E5201B` | `#FF5449` |
+| Total: dark red | `#8A1414` | `#C94040` |
 
 -   Text on the accent must stay readable in both appearances.
--   Avoid bright, saturated colours and avoid copying Duolingo's palette.
+-   Apart from the day totals, avoid bright, saturated colours, and avoid copying Duolingo's palette.
 
 The app icon is a lowercase sky-blue (`#87CEEB`) "h" on black. The user
 likes these colours. The stem must stand well above the arch, because an
@@ -162,8 +166,9 @@ From top to bottom:
     with its date.
 -   Persistent bottom navigation.
 
-An expense's details, if any, show under its category. A day's total turns red
-when the week is over budget (see `handoff.md`, Budget).
+An expense's details, if any, show under its category. A day's total is
+green, yellow, orange, bright red or dark red, by how the week compares with
+its budget (see `handoff.md`, Budget). VoiceOver reads the same in words.
 
 Tapping an expense opens it for editing. Until the 3-day lock is built
 (Phase 2), this works for every day. There is no calendar button; the
@@ -231,7 +236,7 @@ From top to bottom:
 
 -   **This week**: what's left or how much over budget, a bar, spent, budget,
     and a note when projected income is used. Only the day totals on Record
-    turn red.
+    are coloured by pace.
 -   **Income**: received income for a chosen month, projected monthly income,
     and the spending share in steps of 5%.
 -   **Backup**, described below.
