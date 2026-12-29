@@ -5,6 +5,9 @@ import SwiftData
 final class Expense {
     @Attribute(.unique) private(set) var id: UUID
     var cents: Int
+    /// Optional, so empty when not filled in. The default lets expenses saved
+    /// before 0.5.0 open.
+    var details: String = ""
     private var categoryID: String
     /// The date the expense belongs to, as a `LocalDay` key.
     private(set) var day: Int
@@ -17,9 +20,10 @@ final class Expense {
         set { categoryID = newValue.rawValue }
     }
 
-    init(cents: Int, category: ExpenseCategory, date: Date, timeZone: TimeZone) {
+    init(cents: Int, category: ExpenseCategory, details: String, date: Date, timeZone: TimeZone) {
         id = UUID()
         self.cents = cents
+        self.details = details
         categoryID = category.rawValue
         day = LocalDay(date, timeZone: timeZone).key
         createdAt = date
@@ -29,6 +33,7 @@ final class Expense {
     init(record: Backup.Record) {
         id = record.id
         cents = record.cents
+        details = record.details ?? ""
         categoryID = record.category.rawValue
         day = record.day
         createdAt = record.createdAt
@@ -36,7 +41,10 @@ final class Expense {
     }
 
     var record: Backup.Record {
-        .init(id: id, cents: cents, category: category, day: day, createdAt: createdAt, timeZoneID: timeZoneID)
+        .init(
+            id: id, cents: cents, category: category, details: details.isEmpty ? nil : details,
+            day: day, createdAt: createdAt, timeZoneID: timeZoneID
+        )
     }
 }
 

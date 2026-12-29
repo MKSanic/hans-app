@@ -63,7 +63,7 @@ final class ExpenseStoreTests: XCTestCase {
         XCTAssertEqual(expenses.totalCents, 1550)
 
         let all = try container.mainContext.fetch(FetchDescriptor<Expense>(sortBy: [SortDescriptor(\.cents)]))
-        try store.update(all[1], cents: 990, category: .gift)
+        try store.update(all[1], cents: 990, category: .gift, details: "")
         try store.delete(all[0])
         expenses = try saved()
         XCTAssertEqual(expenses.map(\.cents), [990])
@@ -79,10 +79,10 @@ final class ExpenseStoreTests: XCTestCase {
 
         // Edited after the backup: restoring must not undo the edit.
         let all = try store.context.fetch(FetchDescriptor<Expense>(sortBy: [SortDescriptor(\.cents)]))
-        try store.update(all[1], cents: 990, category: .gift)
+        try store.update(all[1], cents: 990, category: .gift, details: "")
         try store.delete(all[0])
-        XCTAssertEqual(try store.restore(backup), 1)
-        XCTAssertEqual(try store.restore(backup), 0)
+        XCTAssertEqual(try store.restore(backup).expenses.count, 1)
+        XCTAssertEqual(try store.restore(backup).expenses.count, 0)
         XCTAssertEqual(try store.makeBackup().expenses.map(\.cents).sorted(), [300, 990])
     }
 
@@ -95,7 +95,7 @@ final class ExpenseStoreTests: XCTestCase {
         }
         let original = try store.makeBackup()
         let fresh = try makeStore()
-        XCTAssertEqual(try fresh.restore(Backup(data: original.encoded())), 7)
+        XCTAssertEqual(try fresh.restore(Backup(data: original.encoded())).expenses.count, 7)
         XCTAssertEqual(try fresh.makeBackup().expenses, original.expenses)
     }
 
@@ -116,7 +116,7 @@ final class ExpenseStoreTests: XCTestCase {
         XCTAssertEqual(try Backup(data: Data(file().utf8)).expenses.count, 1)
         check("hello", .notABackup)
         check("{\"format\":\"other\",\"version\":1}", .notABackup)
-        check("{\"format\":\"hans-backup\",\"version\":2}", .newerVersion)
+        check("{\"format\":\"hans-backup\",\"version\":3}", .newerVersion)
         check(String(file().dropLast(2)), .notABackup) // cut short
         check(file(cents: 0), .damaged)
         check(file(category: "rent"), .damaged)

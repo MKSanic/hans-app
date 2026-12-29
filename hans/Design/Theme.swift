@@ -7,6 +7,8 @@ enum Theme {
     static let surface = adaptive(light: 0xFFFFFF, dark: 0x2E3238)
     static let border = adaptive(light: 0xDFE2E7, dark: 0x3E434B)
     static let accent = adaptive(light: 0x4A6F94, dark: 0x9DBEDC)
+    /// A day's total once the week is over budget.
+    static let overBudget = adaptive(light: 0xC0362C, dark: 0xFF8A80)
 
     static let cornerRadius: CGFloat = 16
 

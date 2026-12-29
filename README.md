@@ -6,10 +6,11 @@ A native iOS app, built up in small steps. Requires iOS 17 or later.
 - [handoff_ui.md](handoff_ui.md): UI decisions
 - [CLAUDE.md](CLAUDE.md): how Claude should work on this project
 
-**Current state:** Phase 1 is built (0.4.0). Record saves expenses on the iPhone
-and lists every day with its total. Tap an expense to edit or delete it.
-Overview holds backup: choose a folder once and hans saves a backup there the
-first time it's opened each day. A restore only adds missing expenses.
+**Current state:** Phase 1 and the weekly budget are built (0.5.0). Record saves
+expenses on the iPhone, with optional details, and lists every day with its
+total. Tap an expense to edit or delete it. Overview shows this week's budget,
+worked out from monthly income, and holds backup: choose a folder once and hans saves a backup there the
+first time it's opened each day. A restore only adds what is missing.
 
 ## Layout
 

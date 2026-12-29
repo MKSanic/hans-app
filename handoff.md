@@ -2,8 +2,8 @@
 
 **Document purpose:** Product and technical handoff for the `hans` iOS
 app.\
-**Project status:** Experimental, growing in small steps. Phase 1 is built
-(version 0.4.0). See section 5 for what comes next.\
+**Project status:** Experimental, growing in small steps. Phase 1 and the
+weekly budget are built (version 0.5.0). See section 5 for what comes next.\
 **Working name:** `hans` (lowercase).
 
 ------------------------------------------------------------------------
@@ -94,7 +94,23 @@ expense from any day can still be edited or deleted.*
 
 **Budget**
 
--   Use a fixed weekly budget.
+*Built, except for the subscription share.*
+
+-   The weekly budget comes from monthly income (this replaced a fixed
+    amount on 30 Dec 2026):
+    -   A month's spending money = its income x the spending share. The
+        user chose **50%** "for now" and can change it in Overview.
+    -   Each day gets an equal part of its month, in whole cents that add
+        up exactly to the month. A week is the sum of its seven days, so a
+        week spanning two months uses each day's own month.
+    -   The user enters one total income per month. A month without one
+        uses the **projected monthly income**, and the budget says so.
+    -   Entering real income recalculates that month. Changing the
+        projection or the share applies from the current month onwards.
+    -   No budget is shown until a projected income is entered.
+-   All seven categories count towards the budget.
+-   When the week goes over budget, that day's total turns red, and so do
+    later days with spending in the same week. Days before it don't.
 -   The budget week begins on **Monday**.
 -   No rollover: unused budget does not carry into the next week.
 -   Prorated subscription costs are deducted from the weekly budget:
@@ -118,6 +134,8 @@ expense from any day can still be edited or deleted.*
 -   Support one-off, recurring fixed, and recurring variable income.
 -   Expected income can be displayed separately for planning or
     forecasting.
+-   Built so far: one received total and one projection per month, for the
+    budget. The rest is Phase 4.
 -   **Only count income as received after the user explicitly confirms
     it.**
 -   Do not silently treat an expected payment as money received.
@@ -365,11 +383,11 @@ requirement later justifies one.
     Overview shows a message and a badge, and the next opening tries again.
 -   "Written" means iOS accepted the file. iCloud uploads it in its own
     time, and the app doesn't check that.
--   A backup holds every expense from every day. Restoring only adds
-    expenses that are missing. It never changes or removes existing ones,
+-   A backup holds every expense from every day, and the income and budget
+    settings. Restoring only adds what is missing. It never changes or removes existing ones,
     and it rejects the whole file if any part of it is invalid.
--   The format is `hans-backup`, version 1. If stored fields change, raise
-    the version and keep older files restorable.
+-   The format is `hans-backup`, version 2. Version 1 (up to 0.4.0) had
+    expenses without details or budget. If stored fields change, raise the version and keep older files restorable.
 
 ### Building and installing
 
@@ -480,14 +498,17 @@ that the daily backup works with an iCloud Drive folder.
 
 Test it in actual daily use before expanding the system.
 
-### Phase 2 --- Daily ledger and weekly budget (next)
+### Phase 2 --- Daily ledger and weekly budget (in progress)
 
-Ask the user for the weekly budget amount before building it. Add:
+Built in 0.5.0: the weekly budget from monthly income, spent and left on
+Overview, red day totals when over budget, and optional expense details.
+**Still to check on the iPhone:** that existing expenses are all there after
+updating, and that a backup from 0.4.0 still restores.
+
+Next, as a separate version:
 
 -   3-day edit window, then locked historical ledgers.
 -   Linked corrections and late entries.
--   Fixed weekly budget, Monday start, no rollover.
--   Spent/remaining display, also shown on the dashboard.
 -   Basic weekly summary.
 
 ### Phase 3 --- Quests and reward wallet
@@ -562,7 +583,6 @@ the user asks:
 These are intentionally left for implementation-time decisions rather
 than blocking earlier work:
 
--   The weekly budget amount.
 -   Exact quest list, targets, and base reward values.
 -   How many credits one SGD of Fun spending costs, and how fractional
     credits are rounded.

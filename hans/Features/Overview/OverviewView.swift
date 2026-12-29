@@ -2,12 +2,16 @@ import SwiftUI
 
 /// Sections get added when the features behind them exist.
 struct OverviewView: View {
+    let today: LocalDay
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 Text("Overview")
                     .font(.title.bold())
                     .accessibilityAddTraits(.isHeader)
+
+                BudgetSection(today: today)
 
                 BackupSection()
             }
@@ -23,6 +27,6 @@ struct OverviewView: View {
 }
 
 #Preview {
-    OverviewView()
-        .modelContainer(for: Expense.self, inMemory: true)
+    OverviewView(today: LocalDay())
+        .modelContainer(for: [Expense.self, MonthlyIncome.self, BudgetPlan.self], inMemory: true)
 }

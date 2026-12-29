@@ -209,6 +209,13 @@ final class ScreensTests: XCTestCase {
         app.buttons["key-delete"].tap()
         XCTAssertEqual(amount.label, "$12.50")
         capture("\(name)-2-amount")
+        app.textFields["details"].tap()
+        app.typeText("Lunch with Sam")
+        XCTAssertTrue(app.buttons["Add expense"].isHittable)
+        capture("\(name)-2-details")
+        app.typeText("\n")
+        XCTAssertTrue(app.buttons["key-1"].waitForExistence(timeout: 5))
+        XCTAssertEqual(amount.label, "$12.50")
 
         app.buttons["Add expense"].tap()
         XCTAssertTrue(amount.waitForNonExistence(timeout: 5))
@@ -216,10 +223,51 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["today-total"].label, "$14.30")
         capture("\(name)-4-recorded")
         app.swipeUp()
+        XCTAssertTrue(app.buttons["expense-food"].label.contains("Lunch with Sam"))
         capture("\(name)-5-list")
         app.tabBars.buttons["Overview"].tap()
         XCTAssertTrue(app.staticTexts["backup-status"].waitForExistence(timeout: 5))
         capture("\(name)-3-overview")
+        checkBudget(name, in: app)
+    }
+
+    /// Sets the budget up, enters real income, then spends past the budget.
+    private func checkBudget(_ name: String, in app: XCUIApplication) {
+        let amount = app.staticTexts["amount"]
+        app.buttons["Set up budget"].tap()
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Save income"].isEnabled)
+        enter([3, 0, 0, 0, 0, 0], in: app)
+        capture("\(name)-6-projected")
+        app.buttons["Save income"].tap()
+        XCTAssertTrue(amount.waitForNonExistence(timeout: 5))
+        let budget = app.staticTexts["budget-total"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["budget-spent"].label, "$14.30 spent")
+        XCTAssertEqual(app.staticTexts["budget-state"].label, "left")
+        XCTAssertTrue(app.staticTexts["budget-projected"].exists)
+        capture("\(name)-7-budget")
+
+        let projected = budget.label
+        app.buttons["income-received"].tap()
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        enter([4, 0, 0, 0, 0, 0], in: app)
+        app.buttons["Save income"].tap()
+        XCTAssertTrue(amount.waitForNonExistence(timeout: 5))
+        XCTAssertNotEqual(budget.label, projected)
+        XCTAssertTrue(app.buttons["income-received"].label.contains("$4000.00"))
+
+        let total = app.staticTexts["today-total"]
+        app.tabBars.buttons["Record"].tap()
+        XCTAssertNotEqual(total.value as? String, "Over the weekly budget")
+        app.swipeDown()
+        add("oneOff", [2, 0, 0, 0, 0, 0], in: app)
+        XCTAssertEqual(total.value as? String, "Over the weekly budget")
+        app.swipeUp()
+        capture("\(name)-8-red")
+        app.tabBars.buttons["Overview"].tap()
+        XCTAssertEqual(app.staticTexts["budget-state"].label, "over budget")
+        capture("\(name)-9-over")
     }
 
     /// Samples one background pixel near the left edge, halfway down.

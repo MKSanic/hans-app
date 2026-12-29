@@ -4,7 +4,7 @@
 the `hans` iOS app.\
 **Project name:** `hans` (always lowercase).\
 **Status:** The Record and Overview screens are built and in use (version
-0.4.0). Sections 8 and 9 say what to check and what is still open.
+0.5.0). Sections 8 and 9 say what to check and what is still open.
 
 ------------------------------------------------------------------------
 
@@ -71,6 +71,7 @@ colours are set in `hans/Design/Theme.swift`:
 | Surface    | `#FFFFFF` | `#2E3238` |
 | Border     | `#DFE2E7` | `#3E434B` |
 | Accent     | `#4A6F94` | `#9DBEDC` |
+| Over budget | `#C0362C` | `#FF8A80` |
 
 -   Text on the accent must stay readable in both appearances.
 -   Avoid bright, saturated colours and avoid copying Duolingo's palette.
@@ -161,6 +162,9 @@ From top to bottom:
     with its date.
 -   Persistent bottom navigation.
 
+An expense's details, if any, show under its category. A day's total turns red
+when the week is over budget (see `handoff.md`, Budget).
+
 Tapping an expense opens it for editing. Until the 3-day lock is built
 (Phase 2), this works for every day. There is no calendar button; the
 calendar is a later phase.
@@ -182,6 +186,8 @@ full-screen amount-entry page or expanding the recorder inline.
 -   The selected category name. When editing, it is a menu for changing the
     category.
 -   "Enter an amount" and a large, prominent amount display.
+-   An optional "Add details" line, such as "lunch with Sam". The keypad
+    hides while it is being typed, to make room for the phone's keyboard.
 -   A numeric keypad. Digits fill in from the cents, so 1, 2, 5, 0 gives
     `$12.50`.
 -   A clear primary action to add or save the expense.
@@ -221,7 +227,19 @@ Do not combine unrelated metrics into an arbitrary overall score.
 
 ### 6.2 Current contents
 
-Overview holds only **Backup**: the last backup time, "Back up now", the
+From top to bottom:
+
+-   **This week**: what's left or how much over budget, a bar, spent, budget,
+    and a note when projected income is used. Only the day totals on Record
+    turn red.
+-   **Income**: received income for a chosen month, projected monthly income,
+    and the spending share in steps of 5%.
+-   **Backup**, described below.
+
+Until the budget is set up, one "Weekly budget" card asks for the projected
+income instead of the first two.
+
+Backup shows the last backup time, "Back up now", the
 daily backup folder, and "Restore from a file". If the daily backup fails, a
 message appears here and the Overview tab gets a badge.
 
@@ -230,13 +248,11 @@ message appears here and the Overview tab gets a badge.
 The design discussion used an overview-style screen with sections/cards
 for:
 
--   A weekly budget summary.
 -   Daily quest progress.
 -   Upcoming reminders and events.
 -   Reward-wallet balance.
 
-Add each one only when the feature behind it is built. The weekly budget is
-next (Phase 2).
+Add each one only when the feature behind it is built.
 
 Do not display invented balances, quest progress, reminders, or events
 as if they were real user data.
@@ -245,10 +261,10 @@ as if they were real user data.
 
 ## 7. Implementation boundary
 
-Phase 0 (the skeleton) and Phase 1 (recording, editing, daily totals and
-backup) are built. Do not add these until their phase in `handoff.md`:
+Phase 0 (the skeleton), Phase 1 (recording, editing, daily totals and
+backup) and the weekly budget are built. Do not add these until their phase in `handoff.md`:
 
--   Budget calculations and finance analytics.
+-   Finance analytics.
 -   Ledger locking and corrections.
 -   Quest logic or reward calculations.
 -   Reminders or notification scheduling.
@@ -284,7 +300,7 @@ When refining or implementing the UI:
 
 Do not silently treat these as settled:
 
--   How the weekly budget is shown on Overview (and on Record, if at all).
+-   Whether Record should also show the weekly budget.
 -   How a locked day, a correction and a late entry look.
 -   How far back Record should list days once there are many.
 -   A final app icon, if the "h" is ever replaced.

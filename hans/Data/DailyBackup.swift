@@ -40,7 +40,7 @@ struct DailyBackup {
 
         do {
             let backup = try store.makeBackup()
-            guard !backup.expenses.isEmpty else { return }
+            guard !backup.isEmpty else { return }
             let data = try backup.encoded()
             let name = BackupFile.name(for: date)
             let renewed = try await Task.detached {

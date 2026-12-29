@@ -16,6 +16,23 @@ struct LocalDay: Hashable {
         self.key = key
     }
 
+    var month: Month { Month(key: key / 100) }
+    var dayOfMonth: Int { key % 100 }
+
+    /// The seven days, Monday to Sunday, of the week this day is in.
+    var week: [LocalDay] {
+        let weekday = Calendar(identifier: .gregorian).component(.weekday, from: noon) // Sunday is 1
+        let monday = adding(days: -((weekday + 5) % 7))
+        return (0..<7).map(monday.adding)
+    }
+
+    func adding(days: Int) -> LocalDay {
+        LocalDay(Calendar(identifier: .gregorian).date(byAdding: .day, value: days, to: noon)!)
+    }
+
+    /// "28 Dec"
+    var shortTitle: String { noon.formatted(.dateTime.day().month(.abbreviated)) }
+
     /// "Yesterday", or a date such as "Mon, 28 Dec".
     func title(today: LocalDay) -> String {
         let calendar = Calendar(identifier: .gregorian)
@@ -25,7 +42,7 @@ struct LocalDay: Hashable {
     }
 
     /// Midday, because midnight doesn't exist on some clock-change days.
-    private var noon: Date {
+    var noon: Date {
         let parts = DateComponents(year: key / 10_000, month: key / 100 % 100, day: key % 100, hour: 12)
         return Calendar(identifier: .gregorian).date(from: parts)!
     }

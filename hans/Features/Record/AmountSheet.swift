@@ -8,17 +8,20 @@ struct AmountSheet: View {
         let expense: Expense?
         let category: ExpenseCategory
         let cents: Int
+        let details: String
 
         init(adding category: ExpenseCategory) {
             expense = nil
             self.category = category
             cents = 0
+            details = ""
         }
 
         init(editing expense: Expense) {
             self.expense = expense
             category = expense.category
             cents = expense.cents
+            details = expense.details
         }
     }
 
@@ -28,6 +31,8 @@ struct AmountSheet: View {
     @Environment(\.modelContext) private var context
     @State private var category: ExpenseCategory
     @State private var entry: AmountEntry
+    @State private var details: String
+    @FocusState private var isTypingDetails: Bool
     @State private var isFinished = false
     @State private var isConfirmingDelete = false
     @State private var saveFailed = false
@@ -36,6 +41,7 @@ struct AmountSheet: View {
         expense = target.expense
         _category = State(initialValue: target.category)
         _entry = State(initialValue: AmountEntry(cents: target.cents))
+        _details = State(initialValue: target.details)
     }
 
     var body: some View {
@@ -54,7 +60,16 @@ struct AmountSheet: View {
                     .accessibilityIdentifier("amount")
             }
 
-            keypad
+            TextField("Add details (optional)", text: $details)
+                .focused($isTypingDetails)
+                .submitLabel(.done)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 48)
+                .background(Theme.surface, in: .rect(cornerRadius: 12))
+                .accessibilityIdentifier("details")
+
+            // The phone's keyboard needs the room while details are typed.
+            if !isTypingDetails { Keypad(entry: $entry) }
 
             VStack(spacing: 8) {
                 Button(action: save) {
@@ -77,7 +92,7 @@ struct AmountSheet: View {
         .padding(20)
         .frame(maxHeight: .infinity, alignment: .top)
         .tint(Theme.accent)
-        .presentationDetents([.height(expense == nil ? 525 : 575)])
+        .presentationDetents([.height(expense == nil ? 593 : 643)])
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.background)
         .sensoryFeedback(.selection, trigger: entry.cents)
@@ -98,11 +113,12 @@ struct AmountSheet: View {
     }
 
     private func save() {
+        let details = details.trimmingCharacters(in: .whitespacesAndNewlines)
         finish { store in
             if let expense {
-                try store.update(expense, cents: entry.cents, category: category)
+                try store.update(expense, cents: entry.cents, category: category, details: details)
             } else {
-                try store.add(cents: entry.cents, category: category)
+                try store.add(cents: entry.cents, category: category, details: details)
             }
         }
     }
@@ -160,49 +176,9 @@ struct AmountSheet: View {
         .accessibilityLabel("Category, \(category.name)")
         .accessibilityIdentifier("category-menu")
     }
-
-    private var keypad: some View {
-        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-            ForEach([1, 4, 7], id: \.self) { first in
-                GridRow {
-                    ForEach(first..<first + 3, id: \.self) { digitKey($0) }
-                }
-            }
-            GridRow {
-                Color.clear.frame(height: 1)
-                digitKey(0)
-                Button {
-                    entry.deleteLast()
-                } label: {
-                    keyLabel(Image(systemName: "delete.left"))
-                }
-                .buttonStyle(PressableStyle())
-                .accessibilityLabel("Delete last digit")
-                .accessibilityIdentifier("key-delete")
-            }
-        }
-    }
-
-    private func digitKey(_ digit: Int) -> some View {
-        Button {
-            entry.append(digit)
-        } label: {
-            keyLabel(Text(String(digit)))
-        }
-        .buttonStyle(PressableStyle())
-        .accessibilityIdentifier("key-\(digit)")
-    }
-
-    private func keyLabel(_ content: some View) -> some View {
-        content
-            .font(.title2.weight(.medium))
-            .foregroundStyle(.primary)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .background(Theme.surface, in: .rect(cornerRadius: 12))
-    }
 }
 
 #Preview {
     AmountSheet(target: .init(adding: .food))
-        .modelContainer(for: Expense.self, inMemory: true)
+        .modelContainer(for: [Expense.self, MonthlyIncome.self, BudgetPlan.self], inMemory: true)
 }

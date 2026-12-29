@@ -1,9 +1,9 @@
 import SwiftUI
 
 struct RecordView: View {
-    @Environment(\.scenePhase) private var scenePhase
+    let today: LocalDay
+
     @State private var sheet: AmountSheet.Target?
-    @State private var today = LocalDay()
 
     private let spacing: CGFloat = 12
 
@@ -30,19 +30,9 @@ struct RecordView: View {
             // Keeps scrolled content from showing behind the clock.
             Color.clear.frame(height: 0).background(Theme.background)
         }
-        .sheet(item: $sheet, onDismiss: refreshToday) { target in
+        .sheet(item: $sheet) { target in
             AmountSheet(target: target)
         }
-        .onChange(of: scenePhase) { refreshToday() }
-        .onReceive(
-            NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
-                .receive(on: DispatchQueue.main)
-        ) { _ in refreshToday() }
-    }
-
-    /// Moves the list on when midnight passes while the app is open or suspended.
-    private func refreshToday() {
-        today = LocalDay()
     }
 
     /// Two columns, with the unpaired last category (Food) spanning the bottom row.
@@ -101,6 +91,6 @@ struct PressableStyle: ButtonStyle {
 }
 
 #Preview {
-    RecordView()
-        .modelContainer(for: Expense.self, inMemory: true)
+    RecordView(today: LocalDay())
+        .modelContainer(for: [Expense.self, MonthlyIncome.self, BudgetPlan.self], inMemory: true)
 }

@@ -7,12 +7,22 @@ struct ExpenseHistory: View {
     let onSelect: (Expense) -> Void
 
     @Query(sort: \Expense.createdAt, order: .reverse) private var expenses: [Expense]
+    @Query private var incomes: [MonthlyIncome]
+    @Query private var plans: [BudgetPlan]
 
     var body: some View {
         let days = Dictionary(grouping: expenses, by: \.day)
+        let overBudget = Budget(incomes: incomes, plans: plans)
+            .overBudgetDays(totals: days.mapValues(\.totalCents))
         let todays = days[today.key] ?? []
         VStack(alignment: .leading, spacing: 28) {
-            DaySection(title: "Today", totalID: "today-total", expenses: todays, onSelect: onSelect)
+            DaySection(
+                title: "Today",
+                totalID: "today-total",
+                expenses: todays,
+                isOverBudget: overBudget.contains(today.key),
+                onSelect: onSelect
+            )
                 .sensoryFeedback(trigger: todays.count) { old, new in
                     new > old ? .success : nil
                 }
@@ -23,6 +33,7 @@ struct ExpenseHistory: View {
                         title: LocalDay(key: key).title(today: today),
                         totalID: "total-\(key)",
                         expenses: days[key] ?? [],
+                        isOverBudget: overBudget.contains(key),
                         onSelect: onSelect
                     )
                 }
@@ -36,6 +47,7 @@ private struct DaySection: View {
     let title: String
     let totalID: String
     let expenses: [Expense]
+    let isOverBudget: Bool
     let onSelect: (Expense) -> Void
 
     var body: some View {
@@ -48,6 +60,8 @@ private struct DaySection: View {
                 Text(Money.format(cents: expenses.totalCents))
                     .font(.title3.bold())
                     .monospacedDigit()
+                    .foregroundStyle(isOverBudget ? Theme.overBudget : Color.primary)
+                    .accessibilityValue(isOverBudget ? "Over the weekly budget" : "")
                     .accessibilityIdentifier(totalID)
             }
 
@@ -90,6 +104,13 @@ private struct DaySection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(expense.category.name)
                         .foregroundStyle(.primary)
+                    if !expense.details.isEmpty {
+                        Text(expense.details)
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
                     Text(time)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -101,11 +122,14 @@ private struct DaySection: View {
                     .foregroundStyle(.primary)
             }
             .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .frame(minHeight: 60)
             .contentShape(.rect)
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel("\(expense.category.name), \(amount), \(time)")
+        .accessibilityLabel(
+            [expense.category.name, expense.details, amount, time].filter { !$0.isEmpty }.joined(separator: ", ")
+        )
         .accessibilityHint("Edits this expense")
         .accessibilityIdentifier("expense-\(expense.category.rawValue)")
     }

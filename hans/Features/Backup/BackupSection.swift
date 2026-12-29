@@ -5,6 +5,7 @@ import SwiftUI
 struct BackupSection: View {
     @Environment(\.modelContext) private var context
     @Query private var expenses: [Expense]
+    @Query private var plans: [BudgetPlan]
     @AppStorage(DailyBackup.Key.lastBackup, store: .hans) private var lastBackup = 0.0
     @AppStorage(DailyBackup.Key.folderName, store: .hans) private var folderName: String?
     @AppStorage(DailyBackup.Key.failed, store: .hans) private var dailyBackupFailed = false
@@ -14,7 +15,7 @@ struct BackupSection: View {
     @State private var isExporting = false
     @State private var isImporting = false
     @State private var backupToRestore: Backup?
-    @State private var missingCount = 0
+    @State private var missingSummary = ""
     @State private var restoreResult: String?
     @State private var errorMessage: String?
 
@@ -46,12 +47,12 @@ struct BackupSection: View {
                 Button(action: export) {
                     Text("Back up now")
                         // White is unreadable on the pale dark-mode accent.
-                        .foregroundStyle(expenses.isEmpty ? Color.secondary : Theme.background)
+                        .foregroundStyle(hasNothing ? Color.secondary : Theme.background)
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 36)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(expenses.isEmpty)
+                .disabled(hasNothing)
                 .fileExporter(
                     isPresented: $isExporting,
                     document: document,
@@ -94,7 +95,7 @@ struct BackupSection: View {
             }
         }
         .alert(
-            "Restore \(count(missingCount))?",
+            "Restore \(missingSummary)?",
             isPresented: isPresent($backupToRestore),
             presenting: backupToRestore
         ) { backup in
@@ -109,6 +110,8 @@ struct BackupSection: View {
             Text(message)
         }
     }
+
+    private var hasNothing: Bool { expenses.isEmpty && plans.isEmpty }
 
     private var status: String {
         guard lastBackup > 0 else { return "Not backed up yet" }
@@ -157,8 +160,9 @@ struct BackupSection: View {
                 // Off the main thread, because iCloud may need to download it.
                 let data = try await Task.detached { try BackupFile.read(url) }.value
                 let backup = try Backup(data: data)
-                missingCount = try ExpenseStore(context: context).missingRecords(in: backup).count
-                if missingCount == 0 {
+                let missing = try ExpenseStore(context: context).missing(in: backup)
+                missingSummary = summary(missing)
+                if missing.isEmpty {
                     restoreResult = "Everything in that backup is already here."
                 } else {
                     backupToRestore = backup
@@ -173,14 +177,19 @@ struct BackupSection: View {
 
     private func restore(_ backup: Backup) {
         do {
-            restoreResult = "Restored \(count(try ExpenseStore(context: context).restore(backup)))."
+            restoreResult = "Restored \(summary(try ExpenseStore(context: context).restore(backup)))."
         } catch {
             errorMessage = "Nothing was restored. Please try again."
         }
     }
 
-    private func count(_ number: Int) -> String {
-        number == 1 ? "1 expense" : "\(number) expenses"
+    /// "3 expenses and your budget settings"
+    private func summary(_ backup: Backup) -> String {
+        let count = backup.expenses.count
+        var parts: [String] = []
+        if count > 0 { parts.append(count == 1 ? "1 expense" : "\(count) expenses") }
+        if backup.hasBudget { parts.append("your budget settings") }
+        return parts.joined(separator: " and ")
     }
 
     private func isPresent<Value>(_ value: Binding<Value?>) -> Binding<Bool> {
