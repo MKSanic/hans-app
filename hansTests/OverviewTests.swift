@@ -78,7 +78,7 @@ final class RecordedDaysTests: XCTestCase {
         XCTAssertEqual(keys(RecordedDays(keys: [20270301], today: today, extraDays: 0)), [20270301])
     }
 
-    func testABackupCountsOnlyOnItsOwnDay() throws {
+    @MainActor func testABackupCountsOnlyOnItsOwnDay() throws {
         let noon = LocalDay(key: 20261230).noon
         XCTAssertTrue(DailyBackup.isBackedUp(on: today, lastBackup: noon.timeIntervalSince1970))
         XCTAssertFalse(DailyBackup.isBackedUp(on: today.adding(days: 1), lastBackup: noon.timeIntervalSince1970))
