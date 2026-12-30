@@ -162,8 +162,9 @@ final class ScreensTests: XCTestCase {
         // The folder screen starts on Recents, which has nothing to choose.
         app.tabBars.buttons["Browse"].tap()
         let onMyIPhone = app.cells.containing(.staticText, identifier: "On My iPhone").firstMatch
-        if !open.isEnabled, onMyIPhone.waitForExistence(timeout: 5) { onMyIPhone.tap() }
-        let canOpen = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: open)
+        // The list of locations can have no Open button at all.
+        if !(open.exists && open.isEnabled), onMyIPhone.waitForExistence(timeout: 5) { onMyIPhone.tap() }
+        let canOpen = expectation(for: NSPredicate(format: "exists == true AND isEnabled == true"), evaluatedWith: open)
         let isReady = XCTWaiter.wait(for: [canOpen], timeout: 10) == .completed
         capture("daily-1-folder")
         XCTAssertTrue(isReady)
