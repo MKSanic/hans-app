@@ -92,19 +92,24 @@ struct TripSheet: View {
             }
             .frame(minHeight: 52)
             Divider()
-            HStack(spacing: 4) {
-                Text("S$1 =")
-                Spacer()
-                Text(currency?.symbol ?? "").foregroundStyle(.secondary)
+            HStack(spacing: 2) {
+                Text("S$1 = \(currency?.symbol ?? "")")
                 TextField("Rate", text: $rateText)
                     .keyboardType(.decimalPad)
                     .monospacedDigit()
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 120)
                     .frame(minHeight: 44)
                     .disabled(currency == nil)
                     .accessibilityLabel("Exchange rate for S$1")
                     .accessibilityIdentifier("trip-rate")
+                    // Typing replaces the old rate. Otherwise a tap can put the
+                    // cursor before it, turning 100 into 125100.
+                    .onReceive(
+                        NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)
+                    ) { notification in
+                        guard let field = notification.object as? UITextField,
+                              field.keyboardType == .decimalPad else { return }
+                        DispatchQueue.main.async { field.selectAll(nil) }
+                    }
             }
             .frame(minHeight: 52)
         }

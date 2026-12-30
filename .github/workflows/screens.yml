@@ -24,6 +24,20 @@ jobs:
   screens:
     runs-on: macos-15
     timeout-minutes: 25
+    # Side by side, because none of these depends on another.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: rules
+            appearance: light
+            tests: -only-testing:hansTests
+          - name: light
+            appearance: light
+            tests: -only-testing:hansUITests
+          - name: dark
+            appearance: dark
+            tests: -only-testing:hansUITests/ScreensTests/testWalkThrough
     steps:
       - uses: actions/checkout@v7
 
@@ -42,27 +56,21 @@ jobs:
           options=(-project hans.xcodeproj -scheme hans -destination "id=$device" -derivedDataPath build)
           xcodebuild build-for-testing "${options[@]}" CODE_SIGNING_ALLOWED=NO
 
-          xcrun simctl ui "$device" appearance light
-          TEST_RUNNER_APPEARANCE=light xcodebuild test-without-building "${options[@]}" \
-            -resultBundlePath build/light.xcresult
-
-          xcrun simctl ui "$device" appearance dark
-          TEST_RUNNER_APPEARANCE=dark xcodebuild test-without-building "${options[@]}" \
-            -resultBundlePath build/dark.xcresult \
-            -only-testing:hansUITests/ScreensTests/testWalkThrough
+          xcrun simctl ui "$device" appearance ${{ matrix.appearance }}
+          TEST_RUNNER_APPEARANCE=${{ matrix.appearance }} xcodebuild test-without-building "${options[@]}" \
+            -resultBundlePath build/tests.xcresult \
+            ${{ matrix.tests }}
 
       - name: Export screenshots
         if: ${{ !cancelled() }}
         run: |
-          for name in light dark; do
-            if [ -d "build/$name.xcresult" ]; then
-              xcrun xcresulttool export attachments --path "build/$name.xcresult" --output-path "screens/$name"
-            fi
-          done
+          if [ -d build/tests.xcresult ]; then
+            xcrun xcresulttool export attachments --path build/tests.xcresult --output-path screens
+          fi
 
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.name != 'rules' }}
         with:
-          name: screens
+          name: screens-${{ matrix.name }}
           path: screens
           retention-days: 7

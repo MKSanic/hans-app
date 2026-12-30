@@ -330,7 +330,8 @@ final class ScreensTests: XCTestCase {
         let field = app.textFields["trip-rate"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
-        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "125")
+        app.typeText("125")
+        XCTAssertEqual(field.value as? String, "125", "Typing replaces the old rate")
         capture("trip-rate")
         app.buttons["Save changes"].tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5))
