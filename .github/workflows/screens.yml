@@ -4,6 +4,12 @@ name: Check screens
 # macOS 15 is used because its iOS 18 looks closer to iOS 17 than iOS 26 does.
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Use macos-26 (iOS 26 simulator) when no macos-15 machine is free
+        type: choice
+        options: [macos-15, macos-26]
+        default: macos-15
   push:
     branches-ignore: [main]
     paths:
@@ -17,12 +23,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: screens-${{ github.ref }}
+  group: screens-${{ github.ref }}-${{ inputs.runner || 'macos-15' }}
   cancel-in-progress: true
 
 jobs:
   screens:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 25
     # Side by side, because none of these depends on another.
     strategy:
@@ -48,8 +54,9 @@ jobs:
 
       - name: Run tests
         run: |
-          runtime=$(xcrun simctl list runtimes | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-18-[0-9]*" | sort -V | tail -1)
-          test -n "$runtime" || { echo "No iOS 18 simulator found"; exit 1; }
+          ios=${{ inputs.runner == 'macos-26' && '26' || '18' }}
+          runtime=$(xcrun simctl list runtimes | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-$ios-[0-9]*" | sort -V | tail -1)
+          test -n "$runtime" || { echo "No iOS $ios simulator found"; exit 1; }
           device=$(xcrun simctl create "hans iPhone 13" com.apple.CoreSimulator.SimDeviceType.iPhone-13 "$runtime")
           xcrun simctl list devices | grep -B20 "hans iPhone 13" | grep -e "--" -e "hans"
           xcrun simctl bootstatus "$device" -b
