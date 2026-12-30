@@ -62,7 +62,8 @@ The app can't be compiled on this Windows PC, so GitHub Actions does it.
    installs.
 5. Build with `gh workflow run build.yml --ref <branch>` and put the result at
    `build/hans.ipa`. The user installs it with iloader.
-6. Merge into `main` when the user says so and the checks have passed.
+6. Tell the user whats new, and what to check out, what to test
+7. Merge into `main` when the user says so and the checks have passed.
 
 Say what was tested on the simulator and what only the user's iPhone can show,
 such as iCloud Drive, installing, and existing data.

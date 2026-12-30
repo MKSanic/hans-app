@@ -531,7 +531,8 @@ Built in 0.5.0: the weekly budget from monthly income, spent and left on
 Overview, and optional expense details.
 Built in 0.5.1: day totals coloured by pace. The user confirmed on 30 Dec
 2026 that it works on the iPhone, and plans a two-week test run of it.
-**Still to check on the iPhone:** that a backup from 0.4.0 still restores.
+On 30 Dec 2026, asked about the unchecked restore of a 0.4.0 backup, the user
+said backups still work fine.
 Built in 0.6.0, at the user's request: trips (see 2.2). The user confirmed on
 30 Dec 2026 that it works on the iPhone.
 
