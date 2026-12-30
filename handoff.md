@@ -2,8 +2,8 @@
 
 **Document purpose:** Product and technical handoff for the `hans` iOS
 app.\
-**Project status:** Experimental, growing in small steps. Phase 1 and the
-weekly budget are built (version 0.5.1). See section 5 for what comes next.\
+**Project status:** Experimental, growing in small steps. Phase 1, the
+weekly budget and trips are built (version 0.6.0). See section 5 for what comes next.\
 **Working name:** `hans` (lowercase).
 
 ------------------------------------------------------------------------
@@ -48,9 +48,8 @@ punishments, or intrusive spending comparisons.
     functionality.
 -   Google Sheets is the chosen destination for finance
     records/summaries.
--   The initial currency is **SGD only**. Multi-currency support and
-    conversion may be considered later, but should not complicate the
-    first version.
+-   Totals and the budget are in **SGD**. Another currency is used only for
+    expenses on a trip. See Trips below.
 
 ### 2.2 Finance
 
@@ -108,7 +107,7 @@ expense from any day can still be edited or deleted.*
     -   Entering real income recalculates that month. Changing the
         projection or the share applies from the current month onwards.
     -   No budget is shown until a projected income is entered.
--   All seven categories count towards the budget.
+-   All seven categories count towards the budget. Trip expenses don't.
 -   A day's total is coloured by the week's spending up to and including
     that day (chosen by the user on 30 Dec 2026, replacing plain red):
     -   **Green:** within the budget for the days so far.
@@ -136,6 +135,25 @@ expense from any day can still be edited or deleted.*
 -   A projected end-of-week spend may be added later.
 -   Historical comparisons should be optional or unobtrusive, not the
     default focus.
+
+**Trips**
+
+*Built in 0.6.0. Agreed with the user on 30 Dec 2026.*
+
+-   The user starts and ends a trip by hand. It has a name, one currency and
+    an exchange rate typed by the user, written `S$1 = ¥115`. One trip can
+    be on at a time. An ended trip can be resumed.
+-   While a trip is on, new expenses go on it, in its currency. One tap
+    records an expense in SGD instead, and another records it as usual
+    spending, such as a phone bill paid while away.
+-   Changing the rate applies **from now on**. Each expense keeps the rate it
+    was recorded at, also when its amount is edited later.
+-   Trip spending is **fully separate**: it is not in the day's total, its
+    colour or the weekly budget. A trip has a running total and no budget.
+-   A trip's currency is fixed once an expense is recorded in it, and a trip
+    can be deleted only while it has no expenses.
+-   Left out: live rates, several currencies in one trip, and noticing a trip
+    automatically.
 
 **Income**
 
@@ -391,11 +409,12 @@ requirement later justifies one.
     Overview shows a message and a badge, and the next opening tries again.
 -   "Written" means iOS accepted the file. iCloud uploads it in its own
     time, and the app doesn't check that.
--   A backup holds every expense from every day, and the income and budget
-    settings. Restoring only adds what is missing. It never changes or removes existing ones,
+-   A backup holds every expense from every day, the income and budget
+    settings, and trips. Restoring only adds what is missing. It never changes or removes existing ones,
     and it rejects the whole file if any part of it is invalid.
--   The format is `hans-backup`, version 2. Version 1 (up to 0.4.0) had
-    expenses without details or budget. If stored fields change, raise the version and keep older files restorable.
+-   If a trip is on, a trip that was on in the backup is restored as ended.
+-   The format is `hans-backup`, version 3. Version 2 (0.5) had no trips, and
+    version 1 (up to 0.4.0) had expenses without details or budget. If stored fields change, raise the version and keep older files restorable.
 
 ### Building and installing
 
@@ -513,6 +532,8 @@ Overview, and optional expense details.
 Built in 0.5.1: day totals coloured by pace. The user confirmed on 30 Dec
 2026 that it works on the iPhone, and plans a two-week test run of it.
 **Still to check on the iPhone:** that a backup from 0.4.0 still restores.
+Built in 0.6.0, at the user's request: trips (see 2.2). **Still to check on
+the iPhone:** that expenses from 0.5.1 are all there after updating.
 
 Next, as a separate version:
 
@@ -575,7 +596,7 @@ Do not build these before their phase, or at all if they have none, unless
 the user asks:
 
 -   Apple Calendar integration
--   Multi-currency conversion
+-   Live exchange rates, or other currencies outside a trip
 -   Habit tracking
 -   Journaling
 -   Streaks or punitive quest mechanics

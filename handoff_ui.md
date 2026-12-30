@@ -4,7 +4,7 @@
 the `hans` iOS app.\
 **Project name:** `hans` (always lowercase).\
 **Status:** The Record and Overview screens are built and in use (version
-0.5.1). Sections 8 and 9 say what to check and what is still open.
+0.6.0). Sections 8 and 9 say what to check and what is still open.
 
 ------------------------------------------------------------------------
 
@@ -23,7 +23,7 @@ Key constraints:
 -   Native iOS app using SwiftUI.
 -   The app owns its underlying data.
 -   Local-first and useful offline.
--   Initial currency is SGD only.
+-   Totals are in SGD. Only a trip uses another currency.
 -   No Apple Calendar integration; `hans` will own its own calendar and
     event data.
 -   Do not build the whole product at once.
@@ -158,7 +158,9 @@ The icons are SF Symbols, set in `ExpenseCategory.swift`.
 
 From top to bottom:
 
--   A compact `hans` header.
+-   A compact `hans` header, with a small plane button at the right. With no
+    trip on, that button is the only sign of trips. During one it shows the
+    trip, such as "Japan · ¥". It opens the trip's form.
 -   The prompt "What did you spend on?"
 -   The seven category buttons.
 -   **Today**, with its total and expenses, newest first.
@@ -166,7 +168,8 @@ From top to bottom:
     with its date.
 -   Persistent bottom navigation.
 
-An expense's details, if any, show under its category. A day's total is
+An expense's details, if any, show under its category. A trip expense stays
+under its day with a small plane, its local amount, and the SGD value below. A day's total is
 green, yellow, orange, bright red or dark red, by how the week compares with
 its budget (see `handoff.md`, Budget). VoiceOver reads the same in words.
 
@@ -191,10 +194,14 @@ full-screen amount-entry page or expanding the recorder inline.
 -   The selected category name. When editing, it is a menu for changing the
     category.
 -   "Enter an amount" and a large, prominent amount display.
+-   During a trip, two small buttons replace "Enter an amount": one switches
+    between the trip's currency and SGD, the other between the trip and usual
+    spending. The SGD value and rate show under the amount.
 -   An optional "Add details" line, such as "lunch with Sam". The keypad
     hides while it is being typed, to make room for the phone's keyboard.
 -   A numeric keypad. Digits fill in from the cents, so 1, 2, 5, 0 gives
-    `$12.50`.
+    `$12.50`. Currencies without cents fill in whole, so 1, 2, 0, 0 gives
+    `¥1,200`.
 -   A clear primary action to add or save the expense.
 -   A way to cancel, and when editing, a way to delete that asks first.
 
@@ -239,6 +246,8 @@ From top to bottom:
     are coloured by pace.
 -   **Income**: received income for a chosen month, projected monthly income,
     and the spending share in steps of 5%.
+-   **Trips**, hidden until there is one: each trip's dates, total in SGD, and
+    what was paid in each currency. Tapping one opens its form.
 -   **Backup**, described below.
 
 Until the budget is set up, one "Weekly budget" card asks for the projected
@@ -267,7 +276,7 @@ as if they were real user data.
 ## 7. Implementation boundary
 
 Phase 0 (the skeleton), Phase 1 (recording, editing, daily totals and
-backup) and the weekly budget are built. Do not add these until their phase in `handoff.md`:
+backup), the weekly budget and trips are built. Do not add these until their phase in `handoff.md`:
 
 -   Finance analytics.
 -   Ledger locking and corrections.
