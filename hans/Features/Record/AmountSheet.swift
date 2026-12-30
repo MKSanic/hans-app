@@ -7,30 +7,34 @@ struct AmountSheet: View {
         let id = UUID()
         let expense: Expense?
         let category: ExpenseCategory
-        let cents: Int
-        let details: String
+        /// The trip the expense is on or could be put on.
+        let trip: Trip?
 
-        init(adding category: ExpenseCategory) {
+        init(adding category: ExpenseCategory, trip: Trip?) {
             expense = nil
             self.category = category
-            cents = 0
-            details = ""
+            self.trip = trip
         }
 
-        init(editing expense: Expense) {
+        init(editing expense: Expense, trip: Trip?) {
             self.expense = expense
             category = expense.category
-            cents = expense.cents
-            details = expense.details
+            self.trip = trip
         }
     }
 
     private let expense: Expense?
+    private let trip: Trip?
+    /// An expense keeps the rate it was recorded at.
+    private let rate: ExchangeRate?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @State private var category: ExpenseCategory
     @State private var entry: AmountEntry
+    @State private var isOnTrip: Bool
+    /// What was entered before switching to usual spending.
+    @State private var tripEntry: AmountEntry?
     @State private var details: String
     @FocusState private var isTypingDetails: Bool
     @State private var isFinished = false
@@ -38,10 +42,22 @@ struct AmountSheet: View {
     @State private var saveFailed = false
 
     init(target: Target) {
-        expense = target.expense
+        let expense = target.expense
+        let trip = target.trip
+        self.expense = expense
+        self.trip = trip
+        rate = expense?.local?.rate ?? trip?.rate
         _category = State(initialValue: target.category)
-        _entry = State(initialValue: AmountEntry(cents: target.cents))
-        _details = State(initialValue: target.details)
+        _details = State(initialValue: expense?.details ?? "")
+        _isOnTrip = State(initialValue: expense.map { $0.tripID != nil } ?? (trip != nil))
+        let entry = if let trip, let local = expense?.local {
+            AmountEntry(cents: local.amount, currency: trip.currency)
+        } else if let expense {
+            AmountEntry(cents: expense.cents)
+        } else {
+            AmountEntry(currency: trip?.currency ?? .sgd)
+        }
+        _entry = State(initialValue: entry)
     }
 
     var body: some View {
@@ -49,15 +65,28 @@ struct AmountSheet: View {
             header
 
             VStack(spacing: 4) {
-                Text("Enter an amount")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                if let trip {
+                    tripControls(trip)
+                } else {
+                    Text("Enter an amount")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
                 Text(entry.formatted)
                     .font(.system(size: 56, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .accessibilityIdentifier("amount")
+                if trip != nil {
+                    Text(explanation)
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityIdentifier("amount-note")
+                }
             }
 
             TextField("Add details (optional)", text: $details)
@@ -75,12 +104,12 @@ struct AmountSheet: View {
                 Button(action: save) {
                     Text(expense == nil ? "Add expense" : "Save changes")
                         // White is unreadable on the pale dark-mode accent.
-                        .foregroundStyle(entry.cents == 0 ? Color.secondary : Theme.background)
+                        .foregroundStyle(canSave ? Theme.background : Color.secondary)
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 36)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(entry.cents == 0 || isFinished)
+                .disabled(!canSave || isFinished)
 
                 if expense != nil {
                     Button("Delete expense", role: .destructive) { isConfirmingDelete = true }
@@ -92,7 +121,7 @@ struct AmountSheet: View {
         .padding(20)
         .frame(maxHeight: .infinity, alignment: .top)
         .tint(Theme.accent)
-        .presentationDetents([.height(expense == nil ? 593 : 643)])
+        .presentationDetents([.height((expense == nil ? 593 : 643) + (trip == nil ? 0 : 50))])
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.background)
         .sensoryFeedback(.selection, trigger: entry.cents)
@@ -112,13 +141,86 @@ struct AmountSheet: View {
         }
     }
 
+    /// Nil when paid in SGD.
+    private var local: LocalPrice? {
+        guard entry.currency != .sgd, let rate else { return nil }
+        return LocalPrice(amount: entry.cents, rate: rate)
+    }
+
+    /// The value in SGD, which is what totals use.
+    private var cents: Int { local?.rate.cents(for: entry.cents, in: entry.currency) ?? entry.cents }
+    private var canSave: Bool { (1...AmountEntry.maximumCents).contains(cents) }
+
+    /// The line under the amount while a trip is on.
+    private var explanation: String {
+        if !isOnTrip { return "Counts towards your weekly budget" }
+        guard let local else { return "Paid in Singapore dollars" }
+        if cents > AmountEntry.maximumCents { return "Too large to record" }
+        return "\(Money.format(cents: cents)) at \(local.rate.description(in: entry.currency))"
+    }
+
+    /// One tap each, for the expenses that differ from the rest of the trip.
+    private func tripControls(_ trip: Trip) -> some View {
+        HStack(spacing: 8) {
+            chip(entry.currency.code, symbol: "arrow.left.arrow.right") {
+                // The digits stay: the number was right, the currency wasn't.
+                let other = entry.currency == .sgd ? trip.currency : .sgd
+                entry = AmountEntry(cents: min(entry.cents, other.maximumAmount), currency: other)
+            }
+            .disabled(!isOnTrip)
+            .accessibilityLabel("Currency, \(entry.currency.name)")
+            .accessibilityIdentifier("switch-currency")
+
+            chip(isOnTrip ? trip.name : "Usual spending", symbol: isOnTrip ? "airplane" : "house") {
+                setOnTrip(!isOnTrip)
+            }
+            .accessibilityHint(isOnTrip ? "Counts it as usual spending" : "Puts it on the trip")
+            .accessibilityIdentifier("switch-trip")
+        }
+    }
+
+    private func chip(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 32)
+                .background(Theme.surface, in: .capsule)
+                .overlay { Capsule().strokeBorder(Theme.border) }
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+    }
+
+    /// Usual spending is always in SGD, so the value is kept and the trip's
+    /// amount comes back if this was a slip.
+    private func setOnTrip(_ onTrip: Bool) {
+        if onTrip {
+            if let tripEntry, usualEntry(for: tripEntry).cents == entry.cents { entry = tripEntry }
+            tripEntry = nil
+        } else {
+            tripEntry = entry
+            entry = usualEntry(for: entry)
+        }
+        isOnTrip = onTrip
+    }
+
+    private func usualEntry(for entry: AmountEntry) -> AmountEntry {
+        guard entry.currency != .sgd, let rate else { return entry }
+        return AmountEntry(cents: min(rate.cents(for: entry.cents, in: entry.currency), AmountEntry.maximumCents))
+    }
+
     private func save() {
         let details = details.trimmingCharacters(in: .whitespacesAndNewlines)
+        let tripID = isOnTrip ? trip?.id : nil
         finish { store in
             if let expense {
-                try store.update(expense, cents: entry.cents, category: category, details: details)
+                try store.update(
+                    expense, cents: cents, category: category, details: details, tripID: tripID, local: local
+                )
             } else {
-                try store.add(cents: entry.cents, category: category, details: details)
+                try store.add(cents: cents, category: category, details: details, tripID: tripID, local: local)
             }
         }
     }
@@ -179,6 +281,6 @@ struct AmountSheet: View {
 }
 
 #Preview {
-    AmountSheet(target: .init(adding: .food))
-        .modelContainer(for: [Expense.self, MonthlyIncome.self, BudgetPlan.self], inMemory: true)
+    AmountSheet(target: .init(adding: .food, trip: nil))
+        .modelContainer(for: [Expense.self, MonthlyIncome.self, BudgetPlan.self, Trip.self], inMemory: true)
 }

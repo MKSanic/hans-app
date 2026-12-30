@@ -1,18 +1,25 @@
+import SwiftData
 import SwiftUI
 
 struct RecordView: View {
     let today: LocalDay
 
+    @Query private var trips: [Trip]
     @State private var sheet: AmountSheet.Target?
+    @State private var tripSheet: TripSheet.Target?
 
     private let spacing: CGFloat = 12
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                Text("hans")
-                    .font(.title2.bold())
-                    .foregroundStyle(Theme.accent)
+                HStack {
+                    Text("hans")
+                        .font(.title2.bold())
+                        .foregroundStyle(Theme.accent)
+                    Spacer()
+                    tripButton
+                }
 
                 Text("What did you spend on?")
                     .font(.title.bold())
@@ -20,7 +27,10 @@ struct RecordView: View {
 
                 categoryGrid
 
-                ExpenseHistory(today: today) { sheet = .init(editing: $0) }
+                ExpenseHistory(today: today) { expense in
+                    let own = trips.first { $0.id == expense.tripID }
+                    sheet = .init(editing: expense, trip: own ?? trips.active)
+                }
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -33,6 +43,36 @@ struct RecordView: View {
         .sheet(item: $sheet) { target in
             AmountSheet(target: target)
         }
+        .sheet(item: $tripSheet) { TripSheet(target: $0) }
+    }
+
+    /// Only a small plane, until a trip is on.
+    private var tripButton: some View {
+        let trip = trips.active
+        return Button {
+            tripSheet = .init(trip)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "airplane")
+                if let trip {
+                    Text("\(trip.name) \u{00B7} \(trip.currency.symbol)").lineLimit(1)
+                }
+            }
+            .font(.subheadline.weight(.medium))
+            .padding(.horizontal, trip == nil ? 0 : 12)
+            .frame(minWidth: 44, minHeight: trip == nil ? 44 : 32)
+            .background(trip == nil ? .clear : Theme.surface, in: .capsule)
+            .overlay {
+                if trip != nil { Capsule().strokeBorder(Theme.border) }
+            }
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .foregroundStyle(Theme.accent)
+        // Keeps the categories where they were before trips existed.
+        .padding(.vertical, -8)
+        .accessibilityLabel(trip.map { "Trip, \($0.name), \($0.currency.name)" } ?? "Start a trip")
+        .accessibilityIdentifier("trip-button")
     }
 
     /// Two columns, with the unpaired last category (Food) spanning the bottom row.
@@ -55,7 +95,7 @@ struct RecordView: View {
 
     private func tile(_ category: ExpenseCategory) -> some View {
         Button {
-            sheet = .init(adding: category)
+            sheet = .init(adding: category, trip: trips.active)
         } label: {
             VStack(alignment: .leading, spacing: 12) {
                 Image(systemName: category.symbolName)
@@ -92,5 +132,5 @@ struct PressableStyle: ButtonStyle {
 
 #Preview {
     RecordView(today: LocalDay())
-        .modelContainer(for: [Expense.self, MonthlyIncome.self, BudgetPlan.self], inMemory: true)
+        .modelContainer(for: [Expense.self, MonthlyIncome.self, BudgetPlan.self, Trip.self], inMemory: true)
 }

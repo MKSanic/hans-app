@@ -33,5 +33,5 @@ struct RootView: View {
 
 #Preview {
     RootView()
-        .modelContainer(for: [Expense.self, MonthlyIncome.self, BudgetPlan.self], inMemory: true)
+        .modelContainer(for: [Expense.self, MonthlyIncome.self, BudgetPlan.self, Trip.self], inMemory: true)
 }

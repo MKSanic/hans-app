@@ -153,7 +153,7 @@ final class BudgetStoreTests: XCTestCase {
         XCTAssertEqual(expense.day, 20261229)
         XCTAssertEqual(expense.details, "")
 
-        try store.update(expense, cents: 1250, category: .food, details: "Lunch")
+        try store.update(expense, cents: 1250, category: .food, details: "Lunch", tripID: nil, local: nil)
         try store.setPlan(projectedIncomeCents: 300_000, spendingPercent: 50)
         let saved = try makeStore(at: url).makeBackup()
         XCTAssertEqual(saved.expenses.map(\.details), ["Lunch"])

@@ -11,23 +11,71 @@ struct ExpenseStore {
         cents: Int,
         category: ExpenseCategory,
         details: String = "",
+        tripID: UUID? = nil,
+        local: LocalPrice? = nil,
         date: Date = .current,
         timeZone: TimeZone = .autoupdatingCurrent
     ) throws {
-        context.insert(Expense(cents: cents, category: category, details: details, date: date, timeZone: timeZone))
+        let expense = Expense(cents: cents, category: category, details: details, date: date, timeZone: timeZone)
+        expense.setTrip(tripID, local: local)
+        context.insert(expense)
         try save()
     }
 
-    func update(_ expense: Expense, cents: Int, category: ExpenseCategory, details: String) throws {
+    func update(
+        _ expense: Expense,
+        cents: Int,
+        category: ExpenseCategory,
+        details: String,
+        tripID: UUID?,
+        local: LocalPrice?
+    ) throws {
         expense.cents = cents
         expense.category = category
         expense.details = details
+        expense.setTrip(tripID, local: local)
         try save()
     }
 
     func delete(_ expense: Expense) throws {
         context.delete(expense)
         try save()
+    }
+
+    func startTrip(name: String, currency: Currency, rate: ExchangeRate, date: Date = .current) throws {
+        try requireNoActiveTrip()
+        context.insert(Trip(name: name, currency: currency, rate: rate, date: date))
+        try save()
+    }
+
+    /// A new rate applies from now on: expenses already recorded keep theirs.
+    /// `endDay` ends the trip, and nil keeps it on or resumes it.
+    func update(_ trip: Trip, name: String, currency: Currency, rate: ExchangeRate, endDay: LocalDay?) throws {
+        if !trip.isActive, endDay == nil { try requireNoActiveTrip() }
+        if currency != trip.currency, try expenses(on: trip).contains(where: { $0.local != nil }) {
+            throw TripError.currencyInUse
+        }
+        trip.name = name
+        trip.currency = currency
+        trip.rate = rate
+        trip.endDay = endDay?.key
+        try save()
+    }
+
+    /// Only for a trip without expenses, so none can lose its trip.
+    func delete(_ trip: Trip) throws {
+        guard try expenses(on: trip).isEmpty else { throw TripError.hasExpenses }
+        context.delete(trip)
+        try save()
+    }
+
+    private func expenses(on trip: Trip) throws -> [Expense] {
+        let id: UUID? = trip.id
+        return try context.fetch(FetchDescriptor<Expense>(predicate: #Predicate { $0.tripID == id }))
+    }
+
+    private func requireNoActiveTrip() throws {
+        guard try context.fetch(FetchDescriptor<Trip>()).active == nil else { throw TripError.alreadyOnATrip }
     }
 
     /// Nil removes the month's income, so its projection applies again.
@@ -65,7 +113,8 @@ struct ExpenseStore {
         Backup(
             expenses: try context.fetch(FetchDescriptor<Expense>(sortBy: [SortDescriptor(\.createdAt)])).map(\.record),
             incomes: try context.fetch(FetchDescriptor<MonthlyIncome>(sortBy: [SortDescriptor(\.month)])).map(\.record),
-            plans: try context.fetch(FetchDescriptor<BudgetPlan>(sortBy: [SortDescriptor(\.month)])).map(\.record)
+            plans: try context.fetch(FetchDescriptor<BudgetPlan>(sortBy: [SortDescriptor(\.month)])).map(\.record),
+            trips: try context.fetch(FetchDescriptor<Trip>(sortBy: [SortDescriptor(\.startedAt)])).map(\.record)
         )
     }
 
@@ -75,10 +124,12 @@ struct ExpenseStore {
         let ids = Set(current.expenses.map(\.id))
         let incomeMonths = Set((current.incomes ?? []).map(\.month))
         let planMonths = Set((current.plans ?? []).map(\.month))
+        let tripIDs = Set((current.trips ?? []).map(\.id))
         return Backup(
             expenses: backup.expenses.filter { !ids.contains($0.id) },
             incomes: (backup.incomes ?? []).filter { !incomeMonths.contains($0.month) },
-            plans: (backup.plans ?? []).filter { !planMonths.contains($0.month) }
+            plans: (backup.plans ?? []).filter { !planMonths.contains($0.month) },
+            trips: (backup.trips ?? []).filter { !tripIDs.contains($0.id) }
         )
     }
 
@@ -87,9 +138,18 @@ struct ExpenseStore {
     @discardableResult
     func restore(_ backup: Backup) throws -> Backup {
         let missing = try self.missing(in: backup)
+        let isOnATrip = try context.fetch(FetchDescriptor<Trip>()).active != nil
         missing.expenses.forEach { context.insert(Expense(record: $0)) }
         missing.incomes?.forEach { context.insert(MonthlyIncome($0)) }
         missing.plans?.forEach { context.insert(BudgetPlan($0)) }
+        for record in missing.trips ?? [] {
+            let trip = Trip(record: record)
+            // Only one can be on, and the one already here stays on.
+            if trip.isActive, isOnATrip {
+                trip.endDay = backup.expenses.filter { $0.tripID == record.id }.map(\.day).max() ?? record.startDay
+            }
+            context.insert(trip)
+        }
         try save()
         return missing
     }
@@ -102,6 +162,10 @@ struct ExpenseStore {
             throw error
         }
     }
+}
+
+enum TripError: Error {
+    case alreadyOnATrip, currencyInUse, hasExpenses
 }
 
 extension ExpenseStore {
@@ -121,7 +185,7 @@ extension ExpenseStore {
 
     private static func makeContainer(_ configuration: ModelConfiguration) throws -> ModelContainer {
         let container = try ModelContainer(
-            for: Expense.self, MonthlyIncome.self, BudgetPlan.self,
+            for: Expense.self, MonthlyIncome.self, BudgetPlan.self, Trip.self,
             configurations: configuration
         )
         container.mainContext.autosaveEnabled = false

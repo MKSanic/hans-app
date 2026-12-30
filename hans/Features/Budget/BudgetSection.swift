@@ -56,7 +56,7 @@ struct BudgetSection: View {
 
     private func summary(_ week: Budget.Week) -> some View {
         let days = Set(week.days.map(\.key))
-        let spent = expenses.filter { days.contains($0.day) }.totalCents
+        let spent = expenses.usual.filter { days.contains($0.day) }.totalCents
         let left = week.budgetCents - spent
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {

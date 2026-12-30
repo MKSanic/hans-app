@@ -6,6 +6,7 @@ struct BackupSection: View {
     @Environment(\.modelContext) private var context
     @Query private var expenses: [Expense]
     @Query private var plans: [BudgetPlan]
+    @Query private var trips: [Trip]
     @AppStorage(DailyBackup.Key.lastBackup, store: .hans) private var lastBackup = 0.0
     @AppStorage(DailyBackup.Key.folderName, store: .hans) private var folderName: String?
     @AppStorage(DailyBackup.Key.failed, store: .hans) private var dailyBackupFailed = false
@@ -111,7 +112,7 @@ struct BackupSection: View {
         }
     }
 
-    private var hasNothing: Bool { expenses.isEmpty && plans.isEmpty }
+    private var hasNothing: Bool { expenses.isEmpty && plans.isEmpty && trips.isEmpty }
 
     private var status: String {
         guard lastBackup > 0 else { return "Not backed up yet" }
@@ -183,13 +184,17 @@ struct BackupSection: View {
         }
     }
 
-    /// "3 expenses and your budget settings"
+    /// "3 expenses, your budget settings and 1 trip"
     private func summary(_ backup: Backup) -> String {
         let count = backup.expenses.count
         var parts: [String] = []
         if count > 0 { parts.append(count == 1 ? "1 expense" : "\(count) expenses") }
         if backup.hasBudget { parts.append("your budget settings") }
-        return parts.joined(separator: " and ")
+        let trips = backup.trips?.count ?? 0
+        if trips > 0 { parts.append(trips == 1 ? "1 trip" : "\(trips) trips") }
+        return [parts.dropLast().joined(separator: ", "), parts.last ?? ""]
+            .filter { !$0.isEmpty }
+            .joined(separator: " and ")
     }
 
     private func isPresent<Value>(_ value: Binding<Value?>) -> Binding<Bool> {

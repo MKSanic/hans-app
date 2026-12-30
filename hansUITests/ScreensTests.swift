@@ -236,6 +236,142 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["backup-status"].waitForExistence(timeout: 5))
         capture("\(name)-3-overview")
         checkBudget(name, in: app)
+        checkTrip(name, in: app)
+    }
+
+    /// Records on a trip in yen, in SGD, and as usual spending.
+    private func checkTrip(_ name: String, in app: XCUIApplication) {
+        let amount = app.staticTexts["amount"]
+        let note = app.staticTexts["amount-note"]
+        let total = app.staticTexts["today-total"]
+        let spent = app.staticTexts["budget-spent"].label
+        app.tabBars.buttons["Record"].tap()
+        app.swipeDown()
+        let usualTotal = total.label
+
+        startTrip("115", in: app, capturing: "\(name)-t1-start")
+        XCTAssertTrue(app.buttons["category-food"].isHittable, "All categories fit during a trip")
+        capture("\(name)-t2-record")
+
+        app.buttons["category-food"].tap()
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertEqual(amount.label, "¥0")
+        enter([1, 2, 0, 0], in: app)
+        XCTAssertEqual(amount.label, "¥1,200")
+        XCTAssertEqual(note.label, "$10.43 at S$1 = ¥115")
+        capture("\(name)-t3-yen")
+        app.buttons["switch-trip"].tap()
+        XCTAssertEqual(amount.label, "$10.43")
+        XCTAssertEqual(note.label, "Counts towards your weekly budget")
+        capture("\(name)-t4-usual")
+        app.buttons["switch-trip"].tap()
+        XCTAssertEqual(amount.label, "¥1,200")
+        app.buttons["Add expense"].tap()
+        XCTAssertTrue(amount.waitForNonExistence(timeout: 5))
+
+        app.buttons["category-fun"].tap()
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        app.buttons["switch-currency"].tap()
+        enter([5, 0, 0, 0], in: app)
+        XCTAssertEqual(amount.label, "$50.00")
+        capture("\(name)-t5-sgd")
+        app.buttons["Add expense"].tap()
+        XCTAssertTrue(amount.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(total.label, usualTotal, "Trips stay out of the day's total")
+        app.swipeUp()
+        capture("\(name)-t6-list")
+
+        app.tabBars.buttons["Overview"].tap()
+        XCTAssertEqual(app.staticTexts["budget-spent"].label, spent, "Trips stay out of the budget")
+        let row = app.buttons["trip-row"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("$60.43"), row.label)
+        XCTAssertTrue(row.label.contains("¥1,200 + $50.00 in SGD"), row.label)
+        app.swipeUp()
+        capture("\(name)-t7-overview")
+        row.tap()
+        XCTAssertTrue(app.buttons["End trip"].waitForExistence(timeout: 5))
+        capture("\(name)-t8-trip")
+    }
+
+    private func startTrip(_ rate: String, in app: XCUIApplication, capturing screenshot: String? = nil) {
+        app.buttons["trip-button"].tap()
+        let start = app.buttons["Start trip"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertFalse(start.isEnabled)
+        app.textFields["trip-name"].tap()
+        app.typeText("Japan\n")
+        app.buttons["trip-currency"].tap()
+        let yen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'JPY'")).firstMatch
+        XCTAssertTrue(yen.waitForExistence(timeout: 5))
+        yen.tap()
+        let field = app.textFields["trip-rate"]
+        let canType = expectation(
+            for: NSPredicate(format: "isEnabled == true AND isHittable == true"), evaluatedWith: field
+        )
+        wait(for: [canType], timeout: 5)
+        field.tap()
+        app.typeText(rate)
+        if let screenshot { capture(screenshot) }
+        XCTAssertTrue(start.isHittable, "The keyboard leaves the button in reach")
+        start.tap()
+        XCTAssertTrue(start.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["trip-button"].label, "Trip, Japan, Japanese Yen")
+    }
+
+    func testRateChangeKeepsEarlierExpensesAndTripEnds() {
+        let app = launchApp()
+        XCTAssertTrue(app.buttons["trip-button"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["trip-button"].label, "Start a trip")
+        startTrip("100", in: app)
+        add("food", [1, 0, 0, 0], in: app)
+
+        app.buttons["trip-button"].tap()
+        let field = app.textFields["trip-rate"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "125")
+        capture("trip-rate")
+        app.buttons["Save changes"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        add("snack", [1, 0, 0, 0], in: app)
+
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["expense-snack"].label.contains("$8.00"))
+        XCTAssertTrue(app.buttons["expense-food"].label.contains("$10.00"))
+        app.buttons["expense-food"].tap()
+        XCTAssertTrue(app.staticTexts["amount-note"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["amount-note"].label, "$10.00 at S$1 = ¥100")
+        capture("trip-edit")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["amount"].waitForNonExistence(timeout: 5))
+
+        app.swipeDown()
+        app.buttons["trip-button"].tap()
+        XCTAssertTrue(app.buttons["End trip"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Delete trip"].exists, "A trip with expenses can't be deleted")
+        app.buttons["End trip"].tap()
+        XCTAssertTrue(app.buttons["End trip"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["trip-button"].label, "Start a trip")
+        add("gift", [5, 0, 0], in: app)
+        XCTAssertEqual(app.staticTexts["today-total"].label, "$5.00")
+        app.tabBars.buttons["Overview"].tap()
+        XCTAssertTrue(app.buttons["trip-row"].label.contains("$18.00"))
+        capture("trip-ended")
+    }
+
+    func testATripWithoutExpensesCanBeDeleted() {
+        let app = launchApp()
+        XCTAssertTrue(app.buttons["trip-button"].waitForExistence(timeout: 10))
+        startTrip("115", in: app)
+        app.buttons["trip-button"].tap()
+        XCTAssertTrue(app.buttons["Delete trip"].waitForExistence(timeout: 5))
+        app.buttons["Delete trip"].tap()
+        XCTAssertTrue(app.buttons["Delete trip"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["trip-button"].label, "Start a trip")
+        app.tabBars.buttons["Overview"].tap()
+        XCTAssertTrue(app.staticTexts["backup-status"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["trip-row"].exists)
     }
 
     /// Sets the budget up, enters real income, then spends past the budget.

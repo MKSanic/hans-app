@@ -13,6 +13,8 @@ struct OverviewView: View {
 
                 BudgetSection(today: today)
 
+                TripSection(today: today)
+
                 BackupSection()
             }
             .padding(20)
@@ -28,5 +30,5 @@ struct OverviewView: View {
 
 #Preview {
     OverviewView(today: LocalDay())
-        .modelContainer(for: [Expense.self, MonthlyIncome.self, BudgetPlan.self], inMemory: true)
+        .modelContainer(for: [Expense.self, MonthlyIncome.self, BudgetPlan.self, Trip.self], inMemory: true)
 }

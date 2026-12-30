@@ -9,17 +9,20 @@ struct ExpenseHistory: View {
     @Query(sort: \Expense.createdAt, order: .reverse) private var expenses: [Expense]
     @Query private var incomes: [MonthlyIncome]
     @Query private var plans: [BudgetPlan]
+    @Query private var trips: [Trip]
 
     var body: some View {
         let days = Dictionary(grouping: expenses, by: \.day)
         let budget = Budget(incomes: incomes, plans: plans)
-        let totals = days.mapValues(\.totalCents)
+        let totals = days.mapValues(\.usual.totalCents)
+        let currencies = Dictionary(uniqueKeysWithValues: trips.map { ($0.id, $0.currency) })
         let todays = days[today.key] ?? []
         VStack(alignment: .leading, spacing: 28) {
             DaySection(
                 title: "Today",
                 totalID: "today-total",
                 expenses: todays,
+                currencies: currencies,
                 pace: budget.pace(on: today, totals: totals),
                 onSelect: onSelect
             )
@@ -33,6 +36,7 @@ struct ExpenseHistory: View {
                         title: LocalDay(key: key).title(today: today),
                         totalID: "total-\(key)",
                         expenses: days[key] ?? [],
+                        currencies: currencies,
                         pace: budget.pace(on: LocalDay(key: key), totals: totals),
                         onSelect: onSelect
                     )
@@ -42,11 +46,13 @@ struct ExpenseHistory: View {
     }
 }
 
-/// One day's total and its expenses.
+/// One day's usual total and all of its expenses, including any on a trip.
 private struct DaySection: View {
     let title: String
     let totalID: String
     let expenses: [Expense]
+    /// By trip.
+    let currencies: [UUID: Currency]
     let pace: Budget.Pace?
     let onSelect: (Expense) -> Void
 
@@ -57,7 +63,7 @@ private struct DaySection: View {
                     .font(.title3.bold())
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text(Money.format(cents: expenses.totalCents))
+                Text(Money.format(cents: expenses.usual.totalCents))
                     .font(.title3.bold())
                     .monospacedDigit()
                     .foregroundStyle(pace?.color ?? Color.primary)
@@ -93,6 +99,9 @@ private struct DaySection: View {
 
     private func row(_ expense: Expense) -> some View {
         let amount = Money.format(cents: expense.cents)
+        let currency = expense.tripID.flatMap { currencies[$0] }
+        let local = expense.local.flatMap { price in currency?.format(price.amount) }
+        let trip = expense.tripID == nil ? "" : "Trip"
         let time = expense.createdAt.formatted(date: .omitted, time: .shortened)
         return Button {
             onSelect(expense)
@@ -102,8 +111,15 @@ private struct DaySection: View {
                     .foregroundStyle(Theme.accent)
                     .frame(width: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(expense.category.name)
-                        .foregroundStyle(.primary)
+                    HStack(spacing: 6) {
+                        Text(expense.category.name)
+                            .foregroundStyle(.primary)
+                        if expense.tripID != nil {
+                            Image(systemName: "airplane")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     if !expense.details.isEmpty {
                         Text(expense.details)
                             .font(.subheadline)
@@ -116,10 +132,17 @@ private struct DaySection: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text(amount)
-                    .fontWeight(.medium)
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(local ?? amount)
+                        .fontWeight(.medium)
+                        .foregroundStyle(.primary)
+                    if local != nil {
+                        Text(amount)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .monospacedDigit()
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -128,7 +151,9 @@ private struct DaySection: View {
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel(
-            [expense.category.name, expense.details, amount, time].filter { !$0.isEmpty }.joined(separator: ", ")
+            [expense.category.name, trip, expense.details, local ?? "", amount, time]
+                .filter { !$0.isEmpty }
+                .joined(separator: ", ")
         )
         .accessibilityHint("Edits this expense")
         .accessibilityIdentifier("expense-\(expense.category.rawValue)")
