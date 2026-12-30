@@ -13,6 +13,10 @@ final class Trip {
     private(set) var startDay: Int
     /// Nil while the trip is on.
     var endDay: Int?
+    /// In SGD. Nil if the trip has no budget.
+    var budgetCents: Int?
+    /// Only spreads the budget over the days. It doesn't end the trip.
+    var plannedEndDay: Int?
 
     var isActive: Bool { endDay == nil }
 
@@ -26,13 +30,18 @@ final class Trip {
         set { rateValue = newValue.tenThousandths }
     }
 
-    init(name: String, currency: Currency, rate: ExchangeRate, date: Date) {
+    init(
+        name: String, currency: Currency, rate: ExchangeRate,
+        budgetCents: Int?, plannedEndDay: LocalDay?, date: Date
+    ) {
         id = UUID()
         self.name = name
         currencyCode = currency.code
         rateValue = rate.tenThousandths
         startedAt = date
         startDay = LocalDay(date).key
+        self.budgetCents = budgetCents
+        self.plannedEndDay = plannedEndDay?.key
     }
 
     init(record: Backup.TripRecord) {
@@ -43,13 +52,27 @@ final class Trip {
         startedAt = record.startedAt
         startDay = record.startDay
         endDay = record.endDay
+        budgetCents = record.budgetCents
+        plannedEndDay = record.plannedEndDay
     }
 
     var record: Backup.TripRecord {
         .init(
             id: id, name: name, currency: currencyCode, rate: rateValue,
-            startedAt: startedAt, startDay: startDay, endDay: endDay
+            startedAt: startedAt, startDay: startDay, endDay: endDay,
+            budgetCents: budgetCents, plannedEndDay: plannedEndDay
         )
+    }
+
+    /// Nil without a budget.
+    func spending(_ spentCents: Int, today: LocalDay) -> Spending? {
+        budgetCents.map {
+            Spending(
+                spentCents: spentCents, tripBudgetCents: $0,
+                startDay: LocalDay(key: startDay), plannedEndDay: plannedEndDay.map(LocalDay.init(key:)),
+                hasEnded: !isActive, today: today
+            )
+        }
     }
 }
 

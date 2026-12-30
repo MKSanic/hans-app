@@ -6,13 +6,14 @@ A native iOS app, built up in small steps. Requires iOS 17 or later.
 - [handoff_ui.md](handoff_ui.md): UI decisions
 - [CLAUDE.md](CLAUDE.md): how Claude should work on this project
 
-**Current state:** Phase 1, the weekly budget and trips are built (0.6.0). Record saves
-expenses on the iPhone, with optional details, and lists every day with its
-total. Tap an expense to edit or delete it. Overview shows this week's budget,
+**Current state:** Phase 1, the weekly budget and trips are built (0.7.0). Record saves
+expenses on the iPhone, with optional details, and lists the past week by day,
+with older days behind "Show more". Tap an expense to edit or delete it. Overview shows this week's budget,
 worked out from monthly income, and holds backup: choose a folder once and hans saves a backup there the
 first time it's opened each day. A restore only adds what is missing.
 The plane button on Record starts a trip with its own currency and exchange
-rate, kept apart from the weekly budget.
+rate, and optionally a budget, kept apart from the weekly budget.
+Overview also counts down to when the app must be renewed.
 
 ## Layout
 

@@ -7,15 +7,19 @@ struct OverviewView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text("Overview")
-                    .font(.title.bold())
-                    .accessibilityAddTraits(.isHeader)
+                HStack {
+                    Text("Overview")
+                        .font(.title.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    RenewalLabel()
+                }
 
                 BudgetSection(today: today)
 
                 TripSection(today: today)
 
-                BackupSection()
+                BackupSection(today: today)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)

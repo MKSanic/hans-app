@@ -2,7 +2,8 @@ import Foundation
 
 /// The contents of a backup file: every expense, the budget and the trips, as
 /// JSON. Version 1 files have no details, incomes or plans. Version 2 files have
-/// no trips.
+/// no trips. Version 3 files have no trip budgets, and every plan has its own
+/// projection.
 struct Backup: Codable {
     struct Record: Codable, Equatable {
         let id: UUID
@@ -25,6 +26,8 @@ struct Backup: Codable {
         let startedAt: Date
         let startDay: Int
         let endDay: Int?
+        let budgetCents: Int?
+        let plannedEndDay: Int?
     }
 
     /// Read first, so a file from a newer version gets a clear message.
@@ -34,7 +37,7 @@ struct Backup: Codable {
     }
 
     private static let formatName = "hans-backup"
-    private static let currentVersion = 3
+    private static let currentVersion = 4
 
     private let format: String
     private let version: Int
@@ -128,7 +131,9 @@ private extension Backup.TripRecord {
             && Currency.isValid(code: currency)
             && ExchangeRate.validValues.contains(rate)
             && LocalDay.isValid(key: startDay)
-            && endDay.map(LocalDay.isValid) ?? true
+            && (endDay.map(LocalDay.isValid) ?? true)
+            && (budgetCents.map((1...AmountEntry.maximumCents).contains) ?? true)
+            && (plannedEndDay.map { LocalDay.isValid(key: $0) && $0 >= startDay } ?? true)
     }
 }
 

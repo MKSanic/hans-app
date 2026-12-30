@@ -30,8 +30,16 @@ struct LocalDay: Hashable {
         LocalDay(Calendar(identifier: .gregorian).date(byAdding: .day, value: days, to: noon)!)
     }
 
+    /// Negative if the other day is earlier.
+    func days(until other: LocalDay) -> Int {
+        Calendar(identifier: .gregorian).dateComponents([.day], from: noon, to: other.noon).day!
+    }
+
     /// "28 Dec"
     var shortTitle: String { noon.formatted(.dateTime.day().month(.abbreviated)) }
+
+    /// The week this day is in, such as "21 Dec \u{2013} 27 Dec".
+    var weekTitle: String { "\(week[0].shortTitle) \u{2013} \(week[6].shortTitle)" }
 
     /// "Yesterday", or a date such as "Mon, 28 Dec".
     func title(today: LocalDay) -> String {

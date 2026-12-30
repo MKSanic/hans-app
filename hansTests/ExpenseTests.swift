@@ -116,7 +116,7 @@ final class ExpenseStoreTests: XCTestCase {
         XCTAssertEqual(try Backup(data: Data(file().utf8)).expenses.count, 1)
         check("hello", .notABackup)
         check("{\"format\":\"other\",\"version\":1}", .notABackup)
-        check("{\"format\":\"hans-backup\",\"version\":4}", .newerVersion)
+        check("{\"format\":\"hans-backup\",\"version\":5}", .newerVersion)
         check(String(file().dropLast(2)), .notABackup) // cut short
         check(file(cents: 0), .damaged)
         check(file(category: "rent"), .damaged)

@@ -3,6 +3,8 @@ import SwiftUI
 
 /// Sets up the daily backup, saves one by hand, and restores from a file.
 struct BackupSection: View {
+    let today: LocalDay
+
     @Environment(\.modelContext) private var context
     @Query private var expenses: [Expense]
     @Query private var plans: [BudgetPlan]
@@ -30,6 +32,9 @@ struct BackupSection: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(status)
                         .fontWeight(.medium)
+                        .foregroundStyle(
+                            DailyBackup.isBackedUp(on: today, lastBackup: lastBackup) ? Theme.onTrack : Theme.farOver
+                        )
                         .accessibilityIdentifier("backup-status")
                     Text(explanation)
                         .font(.subheadline)

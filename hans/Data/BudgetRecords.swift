@@ -14,21 +14,26 @@ final class MonthlyIncome {
     var record: Budget.Income { .init(month: month, cents: cents) }
 }
 
-/// The projected income and spending share that apply from a month onwards.
+/// The projected income for one month, and the spending share from it onwards.
 @Model
 final class BudgetPlan {
     @Attribute(.unique) private(set) var month: Int
     var projectedIncomeCents: Int
     var spendingPercent: Int
+    var isShareOnly: Bool = false
 
     init(_ plan: Budget.Plan) {
         month = plan.month
         projectedIncomeCents = plan.projectedIncomeCents
         spendingPercent = plan.spendingPercent
+        isShareOnly = plan.isShareOnly == true
     }
 
     var record: Budget.Plan {
-        .init(month: month, projectedIncomeCents: projectedIncomeCents, spendingPercent: spendingPercent)
+        .init(
+            month: month, projectedIncomeCents: projectedIncomeCents, spendingPercent: spendingPercent,
+            isShareOnly: isShareOnly ? true : nil
+        )
     }
 }
 

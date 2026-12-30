@@ -3,7 +3,7 @@
 **Document purpose:** Product and technical handoff for the `hans` iOS
 app.\
 **Project status:** Experimental, growing in small steps. Phase 1, the
-weekly budget and trips are built (version 0.6.0). See section 5 for what comes next.\
+weekly budget and trips are built (version 0.7.0). See section 5 for what comes next.\
 **Working name:** `hans` (lowercase).
 
 ------------------------------------------------------------------------
@@ -67,8 +67,8 @@ Finance is the highest-priority eventual feature.
 
 **Daily ledger**
 
-*Built so far: expenses grouped by day, with every earlier day listed under
-today. The lock, corrections and late entries are Phase 2, so for now an
+*Built so far: expenses grouped by day, with earlier days under today and
+every one of them reachable. The lock, corrections and late entries are Phase 2, so for now an
 expense from any day can still be edited or deleted.*
 
 -   Transactions are grouped into a daily ledger by the date the expense
@@ -103,10 +103,15 @@ expense from any day can still be edited or deleted.*
         up exactly to the month. A week is the sum of its seven days, so a
         week spanning two months uses each day's own month.
     -   The user enters one total income per month. A month without one
-        uses the **projected monthly income**, and the budget says so.
-    -   Entering real income recalculates that month. Changing the
-        projection or the share applies from the current month onwards.
-    -   No budget is shown until a projected income is entered.
+        uses that month's **projected income**, and the budget says so.
+    -   Each month has its own projection (since 0.7.0). A month without one
+        uses the average income received in the three months before it,
+        counting only those entered. If none are, it uses the last projection
+        typed. An average is labelled as one, and can be replaced by a real
+        figure at any time.
+    -   Entering real income recalculates that month and always wins over a
+        projection. Changing the share applies from the current month onwards.
+    -   No budget is shown until there is an income to work from.
 -   All seven categories count towards the budget. Trip expenses don't.
 -   A day's total is coloured by the week's spending up to and including
     that day (chosen by the user on 30 Dec 2026, replacing plain red):
@@ -118,6 +123,11 @@ expense from any day can still be edited or deleted.*
     -   Exactly on a limit still counts as within it. The budget for the
         days so far counts each day whole, not by the hour. Without a budget
         there is no colour.
+    -   Since 0.7.0 the same colours are used for what's left this week and
+        the week's bar. The bar fills with spending and has a marker for how
+        far through the week it is, counting today whole.
+    -   Tapping a coloured amount shows what each colour means, with its
+        limits in dollars.
 -   The budget week begins on **Monday**.
 -   No rollover: unused budget does not carry into the next week.
 -   Prorated subscription costs are deducted from the weekly budget:
@@ -138,7 +148,8 @@ expense from any day can still be edited or deleted.*
 
 **Trips**
 
-*Built in 0.6.0. Agreed with the user on 30 Dec 2026.*
+*Built in 0.6.0, with budgets added in 0.7.0. Agreed with the user on 30 Dec
+2026.*
 
 -   The user starts and ends a trip by hand. It has a name, one currency and
     an exchange rate typed by the user, written `S$1 = ¥115`. One trip can
@@ -149,7 +160,13 @@ expense from any day can still be edited or deleted.*
 -   Changing the rate applies **from now on**. Each expense keeps the rate it
     was recorded at, also when its amount is edited later.
 -   Trip spending is **fully separate**: it is not in the day's total, its
-    colour or the weekly budget. A trip has a running total and no budget.
+    colour or the weekly budget. A trip has a running total.
+-   A trip can have a budget, in SGD. Its total then gets the same five colours
+    and a bar. Both the budget and a **planned last day** are optional.
+    -   The planned last day spreads the budget evenly over the trip's days,
+        which is what yellow and the bar's marker need. Without it a trip goes
+        from green straight to orange.
+    -   It does not end the trip. The user still does that by hand.
 -   A trip's currency is fixed once an expense is recorded in it, and a trip
     can be deleted only while it has no expenses.
 -   Left out: live rates, several currencies in one trip, and noticing a trip
@@ -160,7 +177,7 @@ expense from any day can still be edited or deleted.*
 -   Support one-off, recurring fixed, and recurring variable income.
 -   Expected income can be displayed separately for planning or
     forecasting.
--   Built so far: one received total and one projection per month, for the
+-   Built so far: one received total and one optional projection per month, for the
     budget. The rest is Phase 4.
 -   **Only count income as received after the user explicitly confirms
     it.**
@@ -413,8 +430,8 @@ requirement later justifies one.
     settings, and trips. Restoring only adds what is missing. It never changes or removes existing ones,
     and it rejects the whole file if any part of it is invalid.
 -   If a trip is on, a trip that was on in the backup is restored as ended.
--   The format is `hans-backup`, version 3. Version 2 (0.5) had no trips, and
-    version 1 (up to 0.4.0) had expenses without details or budget. If stored fields change, raise the version and keep older files restorable.
+-   The format is `hans-backup`, version 4. Version 3 (0.6.0) had no trip
+    budgets and one running projection, version 2 (0.5) had no trips, and version 1 (up to 0.4.0) had expenses without details or budget. If stored fields change, raise the version and keep older files restorable.
 
 ### Building and installing
 
@@ -428,6 +445,9 @@ requirement later justifies one.
     `MKSanic/hans`.
 -   Free Apple ID signing expires after 7 days. Install and renew over USB
     from the Windows PC with iloader. There is no automatic renewal.
+-   Overview counts down to that moment. It reads the date from the installed
+    app's own signing profile, so renewing resets it. A simulator has no
+    profile, so the tests set the date themselves.
 -   Tested on 29 Dec 2026 on an iPhone 13 with iOS 17.6.1: the app
     installs, and its saved data survives reinstalling over the existing
     copy with the same Apple ID. Renewing after the 7 days have actually
@@ -535,6 +555,12 @@ On 30 Dec 2026, asked about the unchecked restore of a 0.4.0 backup, the user
 said backups still work fine.
 Built in 0.6.0, at the user's request: trips (see 2.2). The user confirmed on
 30 Dec 2026 that it works on the iPhone.
+Built in 0.7.0, at the user's request: the renewal countdown, colours and a
+week marker on the budget, the colour legend, weeks and "Show more" on Record,
+a projection for each month, trip budgets, and a green or red last backup.
+**Still to check on the iPhone:** that the renewal countdown matches the date
+iloader shows, and that existing expenses, income and trips are all there after
+updating.
 
 Next, as a separate version:
 

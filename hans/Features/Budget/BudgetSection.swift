@@ -18,11 +18,11 @@ struct BudgetSection: View {
     var body: some View {
         let budget = Budget(incomes: incomes, plans: plans)
         VStack(alignment: .leading, spacing: 24) {
-            if let week = budget.week(containing: today), let plan = budget.plan(for: today.month) {
-                section("This week", detail: "\(week.days[0].shortTitle) \u{2013} \(week.days[6].shortTitle)") {
-                    summary(week)
-                }
-                section("Income") { income(budget, plan) }
+            if let week = budget.week(containing: today),
+               let spending = budget.spending(on: today, totals: totals(week)),
+               let percent = budget.spendingPercent(for: today.month) {
+                section("This week", detail: today.weekTitle) { summary(week, spending) }
+                section("Income") { income(budget, percent) }
             } else {
                 section("Weekly budget") { setUp }
             }
@@ -37,11 +37,11 @@ struct BudgetSection: View {
 
     private var setUp: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Enter the income you expect each month. hans sets aside \(Budget.defaultSpendingPercent)% of it for spending and splits that into a weekly budget. You can change the share afterwards.")
+            Text("Enter the income you expect this month. hans sets aside \(Budget.defaultSpendingPercent)% of it for spending and splits that into a weekly budget. You can change the share afterwards.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             Button {
-                sheet = .projected(cents: nil, percent: Budget.defaultSpendingPercent)
+                sheet = .projected(today.month, cents: nil, canUseAverage: false)
             } label: {
                 Text("Set up budget")
                     // White is unreadable on the pale dark-mode accent.
@@ -54,26 +54,30 @@ struct BudgetSection: View {
         .padding(.vertical, 16)
     }
 
-    private func summary(_ week: Budget.Week) -> some View {
+    /// What was spent on each day of the week, without trips.
+    private func totals(_ week: Budget.Week) -> [Int: Int] {
         let days = Set(week.days.map(\.key))
-        let spent = expenses.usual.filter { days.contains($0.day) }.totalCents
-        let left = week.budgetCents - spent
-        return VStack(alignment: .leading, spacing: 12) {
+        return Dictionary(grouping: expenses.usual.filter { days.contains($0.day) }, by: \.day)
+            .mapValues(\.totalCents)
+    }
+
+    private func summary(_ week: Budget.Week, _ spending: Spending) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(Money.format(cents: abs(left)))
-                    .font(.system(size: 40, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .accessibilityIdentifier("budget-left")
-                Text(left < 0 ? "over budget" : "left")
+                PaceAmount(
+                    cents: abs(spending.leftCents),
+                    spending: spending,
+                    scope: .week(today, today: today),
+                    font: .system(size: 40, weight: .semibold, design: .rounded),
+                    id: "budget-left"
+                )
+                Text(spending.leftCents < 0 ? "over budget" : "left")
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("budget-state")
             }
-            ProgressView(value: Double(min(spent, week.budgetCents)), total: Double(max(week.budgetCents, 1)))
-                .accessibilityHidden(true)
+            PaceBar(spending: spending)
             HStack {
-                Text("\(Money.format(cents: spent)) spent")
+                Text("\(Money.format(cents: spending.spentCents)) spent")
                     .accessibilityIdentifier("budget-spent")
                 Spacer()
                 Text("\(Money.format(cents: week.budgetCents)) budget")
@@ -91,9 +95,10 @@ struct BudgetSection: View {
         .padding(.vertical, 16)
     }
 
-    private func income(_ budget: Budget, _ plan: Budget.Plan) -> some View {
+    private func income(_ budget: Budget, _ percent: Int) -> some View {
         let month = chosenMonth ?? today.month
         let received = budget.income(for: month)
+        let projection = budget.projection(for: month)
         return VStack(spacing: 0) {
             HStack {
                 monthButton("Previous month", "chevron.left", to: month.previous)
@@ -111,19 +116,28 @@ struct BudgetSection: View {
                 sheet = .month(month, cents: received)
             }
             Divider()
-            amountRow("Projected each month", Money.format(cents: plan.projectedIncomeCents), id: "income-projected") {
-                sheet = .projected(cents: plan.projectedIncomeCents, percent: plan.spendingPercent)
+            amountRow(
+                "Projected for the month",
+                detail: projection.map(explanation) ?? "",
+                Money.format(cents: projection?.cents ?? 0),
+                id: "income-projected"
+            ) {
+                sheet = .projected(
+                    month,
+                    cents: projection?.source == .entered ? projection?.cents : nil,
+                    canUseAverage: budget.average(before: month) != nil
+                )
             }
             Divider()
             Stepper(
-                "\(plan.spendingPercent)% for spending",
-                value: Binding(get: { plan.spendingPercent }, set: { setPercent($0, plan) }),
+                "\(percent)% for spending",
+                value: Binding(get: { percent }, set: setPercent),
                 in: 5...100,
                 step: 5
             )
             .frame(minHeight: 52)
             Divider()
-            Text("Changing the projection or the share only affects this month onwards.")
+            Text("Changing the share only affects this month onwards.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,13 +156,36 @@ struct BudgetSection: View {
         .accessibilityLabel(label)
     }
 
-    private func amountRow(_ title: String, _ value: String, id: String, action: @escaping () -> Void) -> some View {
+    /// Where a projection comes from, if it wasn't typed in.
+    private func explanation(_ projection: Budget.Projection) -> String {
+        switch projection.source {
+        case .entered: ""
+        case .average(let months):
+            months.count == 3
+                ? "Average of the last 3 months"
+                : "Average of \(months.map(\.name).joined(separator: " and "))"
+        case .carried: "Same as your last projection"
+        }
+    }
+
+    private func amountRow(
+        _ title: String, detail: String = "", _ value: String, id: String, action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             HStack {
-                Text(title).foregroundStyle(Color.primary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(Color.primary)
+                    if !detail.isEmpty {
+                        Text(detail)
+                            .font(.footnote)
+                            .foregroundStyle(Color.secondary)
+                    }
+                }
+                .multilineTextAlignment(.leading)
                 Spacer()
                 Text(value).monospacedDigit()
             }
+            .padding(.vertical, 6)
             .frame(minHeight: 52)
             .contentShape(.rect)
         }
@@ -177,10 +214,9 @@ struct BudgetSection: View {
         }
     }
 
-    private func setPercent(_ percent: Int, _ plan: Budget.Plan) {
+    private func setPercent(_ percent: Int) {
         do {
-            try ExpenseStore(context: context)
-                .setPlan(projectedIncomeCents: plan.projectedIncomeCents, spendingPercent: percent)
+            try ExpenseStore(context: context).setSpendingPercent(percent)
         } catch {
             saveFailed = true
         }

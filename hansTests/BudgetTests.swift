@@ -25,7 +25,7 @@ final class BudgetTests: XCTestCase {
     func testNoBudgetUntilItIsSetUp() {
         let budget = Budget(incomes: [.init(month: 202612, cents: 300_000)], plans: [])
         XCTAssertNil(budget.week(containing: LocalDay(key: 20261230)))
-        XCTAssertNil(budget.pace(on: LocalDay(key: 20261230), totals: [20261230: 999_999]))
+        XCTAssertNil(budget.spending(on: LocalDay(key: 20261230), totals: [20261230: 999_999])?.pace)
     }
 
     func testFourWeeksOfFebruaryAddUpToExactlyHalfTheIncome() {
@@ -48,7 +48,8 @@ final class BudgetTests: XCTestCase {
 
         let incomes = [Budget.Income(month: 202612, cents: 384_400)]
         let real = try XCTUnwrap(Budget(incomes: incomes, plans: plans).week(containing: day))
-        XCTAssertEqual(real.budgetCents, 4 * 6_200 + 3 * 3_100)
+        // January has no projection of its own, so it uses the average received.
+        XCTAssertEqual(real.budgetCents, 7 * 6_200)
         XCTAssertEqual(real.projectedMonths.map(\.key), [202701])
     }
 
@@ -64,15 +65,15 @@ final class BudgetTests: XCTestCase {
     func testPaceChangesExactlyPastEachLimit() {
         let budget = Budget(incomes: [], plans: [plan(202612, 192_200)]) // $31 a day, $217 a week
         let wednesday = LocalDay(key: 20261216)
-        let limits: [(Int, Budget.Pace, Budget.Pace)] = [
+        let limits: [(Int, Spending.Pace, Spending.Pace)] = [
             (3 * 3_100, .onTrack, .ahead),
             (21_700, .ahead, .over),
             (32_550, .over, .farOver),
             (43_400, .farOver, .doubleOver),
         ]
         for (cents, atLimit, pastLimit) in limits {
-            XCTAssertEqual(budget.pace(on: wednesday, totals: [wednesday.key: cents]), atLimit)
-            XCTAssertEqual(budget.pace(on: wednesday, totals: [wednesday.key: cents + 1]), pastLimit)
+            XCTAssertEqual(budget.spending(on: wednesday, totals: [wednesday.key: cents])?.pace, atLimit)
+            XCTAssertEqual(budget.spending(on: wednesday, totals: [wednesday.key: cents + 1])?.pace, pastLimit)
         }
     }
 
@@ -84,7 +85,7 @@ final class BudgetTests: XCTestCase {
             20261216: 1_000, // $60 against $93
             20261220: 20_000, // $260 against $217
         ]
-        func pace(_ key: Int) -> Budget.Pace? { budget.pace(on: LocalDay(key: key), totals: totals) }
+        func pace(_ key: Int) -> Spending.Pace? { budget.spending(on: LocalDay(key: key), totals: totals)?.pace }
         XCTAssertEqual(pace(20261214), .ahead)
         XCTAssertEqual(pace(20261215), .onTrack, "A day without spending catches up")
         XCTAssertEqual(pace(20261216), .onTrack, "Later spending doesn't change earlier days")
@@ -96,8 +97,107 @@ final class BudgetTests: XCTestCase {
         // $31 a day in December and $124 a day in January.
         let budget = Budget(incomes: [], plans: [plan(202612, 192_200), plan(202701, 768_800)])
         let totals = [20261231: 12_401]
-        XCTAssertEqual(budget.pace(on: LocalDay(key: 20261231), totals: totals), .ahead)
-        XCTAssertEqual(budget.pace(on: LocalDay(key: 20270101), totals: totals), .onTrack)
+        XCTAssertEqual(budget.spending(on: LocalDay(key: 20261231), totals: totals)?.pace, .ahead)
+        XCTAssertEqual(budget.spending(on: LocalDay(key: 20270101), totals: totals)?.pace, .onTrack)
+    }
+}
+
+extension ExpenseStore {
+    /// Sets a month's projection and the share from that month on.
+    func setPlan(projectedIncomeCents: Int, spendingPercent: Int, date: Date = .current) throws {
+        try setProjection(projectedIncomeCents, for: LocalDay(date).month)
+        try setSpendingPercent(spendingPercent, date: date)
+    }
+}
+
+final class ProjectionTests: XCTestCase {
+    private let january = Month(key: 202701)
+    private let plans = [Budget.Plan(month: 202609, projectedIncomeCents: 111, spendingPercent: 50)]
+
+    func testMonthsWithoutAProjectionUseTheMeanOfTheThreeBefore() {
+        let budget = Budget(incomes: [
+            .init(month: 202609, cents: 999_999), // four months before doesn't count
+            .init(month: 202610, cents: 100_000),
+            .init(month: 202611, cents: 200_000),
+            .init(month: 202612, cents: 300_001),
+        ], plans: plans)
+        let months = [202610, 202611, 202612].map(Month.init(key:))
+        XCTAssertEqual(budget.projection(for: january), .init(cents: 200_000, source: .average(of: months)))
+    }
+
+    func testMissingMonthsAreLeftOutOfTheMean() {
+        let budget = Budget(incomes: [
+            .init(month: 202610, cents: 100_000), .init(month: 202612, cents: 200_001),
+        ], plans: plans)
+        let months = [202610, 202612].map(Month.init(key:))
+        XCTAssertEqual(budget.projection(for: january), .init(cents: 150_001, source: .average(of: months)))
+    }
+
+    func testTheLastProjectionCarriesOnWithNothingToAverage() {
+        XCTAssertEqual(
+            Budget(incomes: [], plans: plans).projection(for: january), .init(cents: 111, source: .carried)
+        )
+        XCTAssertNil(Budget(incomes: [], plans: []).projection(for: january))
+    }
+
+    func testAnEnteredProjectionWinsOverTheMeanInItsMonthOnly() {
+        let budget = Budget(
+            incomes: [.init(month: 202612, cents: 200_000)],
+            plans: plans + [.init(month: 202701, projectedIncomeCents: 5, spendingPercent: 50)]
+        )
+        XCTAssertEqual(budget.projection(for: january), .init(cents: 5, source: .entered))
+        XCTAssertEqual(budget.projection(for: january.next)?.cents, 200_000)
+    }
+}
+
+final class SpendingTests: XCTestCase {
+    func testTheBarShowsTheSpendingAndTheDaysSoFar() {
+        let week = Spending(spentCents: 25, budgetSoFarCents: 50, budgetCents: 100)
+        XCTAssertEqual(week.spentFraction, 0.25)
+        XCTAssertEqual(week.daysFraction, 0.5)
+        XCTAssertEqual(week.leftCents, 75)
+        XCTAssertEqual(Spending(spentCents: 300, budgetSoFarCents: 50, budgetCents: 100).spentFraction, 1)
+        XCTAssertEqual(Spending(spentCents: 0, budgetSoFarCents: 0, budgetCents: 0).spentFraction, 0)
+    }
+
+    private func trip(_ spent: Int, end: Int?, ended: Bool = false, today: Int = 20261230) -> Spending {
+        Spending(
+            spentCents: spent, tripBudgetCents: 10_000, startDay: LocalDay(key: 20261228),
+            plannedEndDay: end.map(LocalDay.init(key:)), hasEnded: ended, today: LocalDay(key: today)
+        )
+    }
+
+    func testATripsBudgetIsSpreadOverItsPlannedDays() {
+        // The third of ten days, across the new year.
+        XCTAssertEqual(trip(0, end: 20270106).budgetSoFarCents, 3_000)
+        XCTAssertEqual(trip(3_000, end: 20270106).pace, .onTrack)
+        XCTAssertEqual(trip(3_001, end: 20270106).pace, .ahead)
+        XCTAssertEqual(trip(10_001, end: 20270106).pace, .over)
+        XCTAssertEqual(trip(15_001, end: 20270106).pace, .farOver)
+        XCTAssertEqual(trip(20_001, end: 20270106).pace, .doubleOver)
+        XCTAssertEqual(trip(0, end: 20270106, today: 20270201).budgetSoFarCents, 10_000, "Past the last day")
+    }
+
+    func testATripWithoutAPlannedDayHasNoMarkerOrYellow() {
+        XCTAssertNil(trip(0, end: nil).daysFraction)
+        XCTAssertEqual(trip(10_000, end: nil).pace, .onTrack)
+        XCTAssertEqual(trip(10_001, end: nil).pace, .over)
+    }
+
+    func testAnEndedTripIsMeasuredAgainstItsWholeBudget() {
+        XCTAssertEqual(trip(9_000, end: 20270106, ended: true).pace, .onTrack)
+        XCTAssertEqual(trip(9_000, end: nil, ended: true).daysFraction, 1)
+    }
+
+    func testTypedBudgetsAreReadExactly() {
+        XCTAssertEqual(Money.cents(from: "1500", decimalSeparator: "."), 150_000)
+        XCTAssertEqual(Money.cents(from: "1500.5", decimalSeparator: "."), 150_050)
+        XCTAssertEqual(Money.cents(from: "0,05", decimalSeparator: ","), 5)
+        for text in ["", "0", "1.005", "-1", "abc", "99999999999"] {
+            XCTAssertNil(Money.cents(from: text, decimalSeparator: "."), text)
+        }
+        XCTAssertEqual(Money.text(cents: 150_000), "1500")
+        XCTAssertEqual(Money.text(cents: 150_005), "1500.05")
     }
 }
 
@@ -210,6 +310,35 @@ final class BudgetStoreTests: XCTestCase {
         try store.setPlan(projectedIncomeCents: 200, spendingPercent: 50, date: december)
         try store.setPlan(projectedIncomeCents: 300, spendingPercent: 60, date: january)
         XCTAssertEqual(try store.makeBackup().plans?.map(\.projectedIncomeCents), [200, 300])
+    }
+
+    func testTheShareAndTheProjectionChangeSeparately() throws {
+        let store = try makeStore()
+        let december = try Date("2026-12-15T04:00:00Z", strategy: .iso8601)
+        let january = try Date("2027-01-15T04:00:00Z", strategy: .iso8601)
+        func budget() throws -> Budget {
+            let backup = try Backup(data: store.makeBackup().encoded())
+            return Budget(incomes: backup.incomes ?? [], plans: backup.plans ?? [])
+        }
+        try store.setPlan(projectedIncomeCents: 100, spendingPercent: 50, date: december)
+        try store.setIncome(300, for: Month(key: 202612))
+
+        // A new share must not turn January's average into an entered projection.
+        try store.setSpendingPercent(60, date: january)
+        XCTAssertEqual(try budget().spendingPercent(for: Month(key: 202612)), 50)
+        XCTAssertEqual(try budget().spendingPercent(for: Month(key: 202701)), 60)
+        XCTAssertEqual(
+            try budget().projection(for: Month(key: 202701)),
+            .init(cents: 300, source: .average(of: [Month(key: 202612)]))
+        )
+
+        try store.setProjection(500, for: Month(key: 202701))
+        XCTAssertEqual(try budget().projection(for: Month(key: 202701)), .init(cents: 500, source: .entered))
+        XCTAssertEqual(try budget().spendingPercent(for: Month(key: 202701)), 60)
+
+        try store.setProjection(nil, for: Month(key: 202701))
+        XCTAssertEqual(try budget().projection(for: Month(key: 202701))?.cents, 300)
+        XCTAssertEqual(try budget().spendingPercent(for: Month(key: 202701)), 60)
     }
 
     func testDamagedBudgetsAreRejected() {

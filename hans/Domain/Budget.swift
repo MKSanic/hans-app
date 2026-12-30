@@ -7,12 +7,30 @@ struct Budget {
         let cents: Int
     }
 
-    /// Applies from its month until the next plan, so a change never rewrites
-    /// the months before it.
+    /// The projected income for its own month, and the spending share from that
+    /// month until the next plan. A change never rewrites the months before it.
     struct Plan: Codable, Equatable {
         let month: Int
         let projectedIncomeCents: Int
         let spendingPercent: Int
+        /// True if only the share was set, so the month has no projection of its
+        /// own. Plans made before 0.7.0 all have one.
+        var isShareOnly: Bool?
+    }
+
+    /// What a month is expected to bring in until its real income is entered.
+    struct Projection: Equatable {
+        enum Source: Equatable {
+            /// Typed in for that month.
+            case entered
+            /// The mean of what was received in these months, oldest first.
+            case average(of: [Month])
+            /// Nothing to average, so the last projection typed in.
+            case carried
+        }
+
+        let cents: Int
+        let source: Source
     }
 
     struct Week {
@@ -22,20 +40,6 @@ struct Budget {
         var budgetCents: Int { shares.reduce(0, +) }
         /// The months in this week that have no real income yet.
         let projectedMonths: [Month]
-    }
-
-    /// How the week's spending so far compares with its budget.
-    enum Pace: Equatable {
-        /// Within the budget for the days so far.
-        case onTrack
-        /// Ahead of the days so far, but within the whole week's budget.
-        case ahead
-        /// Over the week's budget.
-        case over
-        /// More than 1.5 times the week's budget.
-        case farOver
-        /// More than twice the week's budget.
-        case doubleOver
     }
 
     static let defaultSpendingPercent = 50
@@ -52,9 +56,31 @@ struct Budget {
         incomes[month.key]
     }
 
-    /// Months before the first plan use that plan.
-    func plan(for month: Month) -> Plan? {
-        plans.last { $0.month <= month.key } ?? plans.first
+    /// Months before the first plan use that plan's share. Nil until the budget
+    /// is set up.
+    func spendingPercent(for month: Month) -> Int? {
+        (plans.last { $0.month <= month.key } ?? plans.first)?.spendingPercent
+    }
+
+    /// Nil until the budget is set up.
+    func projection(for month: Month) -> Projection? {
+        let entered = plans.filter { $0.isShareOnly != true }
+        if let plan = entered.last(where: { $0.month == month.key }) {
+            return .init(cents: plan.projectedIncomeCents, source: .entered)
+        }
+        guard let last = entered.last(where: { $0.month < month.key }) ?? entered.first ?? plans.first
+        else { return nil }
+        return average(before: month) ?? .init(cents: last.projectedIncomeCents, source: .carried)
+    }
+
+    /// The mean received in the three months before, to the nearest cent. Months
+    /// without a received income are left out. Nil if none has one.
+    func average(before month: Month) -> Projection? {
+        let months = [month.previous.previous.previous, month.previous.previous, month.previous]
+            .filter { income(for: $0) != nil }
+        guard !months.isEmpty else { return nil }
+        let total = months.compactMap { income(for: $0) }.reduce(0, +)
+        return .init(cents: (total * 2 + months.count) / (months.count * 2), source: .average(of: months))
     }
 
     /// Nil until the budget is set up.
@@ -69,9 +95,9 @@ struct Budget {
         return Week(days: days, shares: shares, projectedMonths: projected)
     }
 
-    /// Compares the week's spending up to and including a day with the budget for
-    /// those days. Totals are by `LocalDay` key. Nil until the budget is set up.
-    func pace(on day: LocalDay, totals: [Int: Int]) -> Pace? {
+    /// The week's spending up to and including a day, against the budget for those
+    /// days. Totals are by `LocalDay` key. Nil until the budget is set up.
+    func spending(on day: LocalDay, totals: [Int: Int]) -> Spending? {
         guard let week = week(containing: day) else { return nil }
         var spent = 0
         var budgetSoFar = 0
@@ -79,17 +105,15 @@ struct Budget {
             spent += totals[weekDay.key] ?? 0
             budgetSoFar += share
         }
-        if spent > week.budgetCents * 2 { return .doubleOver }
-        if spent * 2 > week.budgetCents * 3 { return .farOver }
-        if spent > week.budgetCents { return .over }
-        return spent > budgetSoFar ? .ahead : .onTrack
+        return Spending(spentCents: spent, budgetSoFarCents: budgetSoFar, budgetCents: week.budgetCents)
     }
 
     /// Whole cents, spread so that a month's days add up to exactly its total.
     private func share(on day: LocalDay) -> Int? {
-        guard let plan = plan(for: day.month) else { return nil }
-        let income = income(for: day.month) ?? plan.projectedIncomeCents
-        let total = income * plan.spendingPercent / 100
+        guard let percent = spendingPercent(for: day.month),
+              let income = income(for: day.month) ?? projection(for: day.month)?.cents
+        else { return nil }
+        let total = income * percent / 100
         let count = day.month.dayCount
         return total * day.dayOfMonth / count - total * (day.dayOfMonth - 1) / count
     }

@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// Today's expenses, then every earlier day, newest first.
+/// Today's expenses, then earlier days, newest first. Older ones show on request.
 struct ExpenseHistory: View {
     let today: LocalDay
     let onSelect: (Expense) -> Void
@@ -11,19 +11,24 @@ struct ExpenseHistory: View {
     @Query private var plans: [BudgetPlan]
     @Query private var trips: [Trip]
 
+    /// How many days older than the recent ones to show.
+    @State private var extraDays = 0
+
     var body: some View {
         let days = Dictionary(grouping: expenses, by: \.day)
         let budget = Budget(incomes: incomes, plans: plans)
         let totals = days.mapValues(\.usual.totalCents)
         let currencies = Dictionary(uniqueKeysWithValues: trips.map { ($0.id, $0.currency) })
         let todays = days[today.key] ?? []
+        let earlier = RecordedDays(keys: days.keys, today: today, extraDays: extraDays)
         VStack(alignment: .leading, spacing: 28) {
             DaySection(
                 title: "Today",
                 totalID: "today-total",
                 expenses: todays,
                 currencies: currencies,
-                pace: budget.pace(on: today, totals: totals),
+                spending: budget.spending(on: today, totals: totals),
+                scope: .week(today, today: today),
                 onSelect: onSelect
             )
                 .sensoryFeedback(trigger: todays.count) { old, new in
@@ -31,18 +36,48 @@ struct ExpenseHistory: View {
                 }
 
             LazyVStack(alignment: .leading, spacing: 28) {
-                ForEach(days.keys.filter { $0 != today.key }.sorted(by: >), id: \.self) { key in
+                ForEach(earlier.shown, id: \.day) { item in
+                    if item.startsWeek { WeekLine(day: item.day) }
                     DaySection(
-                        title: LocalDay(key: key).title(today: today),
-                        totalID: "total-\(key)",
-                        expenses: days[key] ?? [],
+                        title: item.day.title(today: today),
+                        totalID: "total-\(item.day.key)",
+                        expenses: days[item.day.key] ?? [],
                         currencies: currencies,
-                        pace: budget.pace(on: LocalDay(key: key), totals: totals),
+                        spending: budget.spending(on: item.day, totals: totals),
+                        scope: .week(item.day, today: today),
                         onSelect: onSelect
                     )
                 }
             }
+
+            if earlier.hasMore {
+                Button("Show more") { extraDays += RecordedDays.step }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
         }
+    }
+}
+
+/// Separates the week above from the one this day is in.
+private struct WeekLine: View {
+    let day: LocalDay
+
+    var body: some View {
+        HStack(spacing: 12) {
+            line
+            Text(day.weekTitle)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .fixedSize()
+                .accessibilityLabel("Week of \(day.weekTitle)")
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("week-\(day.week[0].key)")
+            line
+        }
+    }
+
+    private var line: some View {
+        Color.secondary.frame(height: 1.5)
     }
 }
 
@@ -53,7 +88,8 @@ private struct DaySection: View {
     let expenses: [Expense]
     /// By trip.
     let currencies: [UUID: Currency]
-    let pace: Budget.Pace?
+    let spending: Spending?
+    let scope: PaceScope
     let onSelect: (Expense) -> Void
 
     var body: some View {
@@ -63,12 +99,7 @@ private struct DaySection: View {
                     .font(.title3.bold())
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text(Money.format(cents: expenses.usual.totalCents))
-                    .font(.title3.bold())
-                    .monospacedDigit()
-                    .foregroundStyle(pace?.color ?? Color.primary)
-                    .accessibilityValue(pace?.description ?? "")
-                    .accessibilityIdentifier(totalID)
+                PaceAmount(cents: expenses.usual.totalCents, spending: spending, scope: scope, id: totalID)
             }
 
             if expenses.isEmpty {
@@ -157,28 +188,5 @@ private struct DaySection: View {
         )
         .accessibilityHint("Edits this expense")
         .accessibilityIdentifier("expense-\(expense.category.rawValue)")
-    }
-}
-
-private extension Budget.Pace {
-    var color: Color {
-        switch self {
-        case .onTrack: Theme.onTrack
-        case .ahead: Theme.ahead
-        case .over: Theme.over
-        case .farOver: Theme.farOver
-        case .doubleOver: Theme.doubleOver
-        }
-    }
-
-    /// Read out by VoiceOver, which can't show the colour.
-    var description: String {
-        switch self {
-        case .onTrack: "On track this week"
-        case .ahead: "Ahead of this week's budget"
-        case .over: "Over the weekly budget"
-        case .farOver: "Over 1.5 times the weekly budget"
-        case .doubleOver: "Over twice the weekly budget"
-        }
     }
 }

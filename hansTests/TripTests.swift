@@ -65,6 +65,43 @@ private enum Version051 {
             timeZoneID = "Asia/Singapore"
         }
     }
+
+    @Model
+    final class BudgetPlan {
+        @Attribute(.unique) var month: Int
+        var projectedIncomeCents: Int
+        var spendingPercent: Int
+
+        init(month: Int, projectedIncomeCents: Int, spendingPercent: Int) {
+            self.month = month
+            self.projectedIncomeCents = projectedIncomeCents
+            self.spendingPercent = spendingPercent
+        }
+    }
+}
+
+/// The saved trip as it was in 0.6.0. Its budget was the same as in 0.5.1, and
+/// its expenses are the same as now.
+private enum Version060 {
+    @Model
+    final class Trip {
+        @Attribute(.unique) var id: UUID
+        var name: String
+        var currencyCode: String
+        var rateValue: Int
+        var startedAt: Date
+        var startDay: Int
+        var endDay: Int?
+
+        init(name: String, currencyCode: String, rateValue: Int, startDay: Int) {
+            id = UUID()
+            self.name = name
+            self.currencyCode = currencyCode
+            self.rateValue = rateValue
+            startedAt = Date(timeIntervalSince1970: 1_798_400_000)
+            self.startDay = startDay
+        }
+    }
 }
 
 @MainActor
@@ -93,7 +130,7 @@ final class TripStoreTests: XCTestCase {
         let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).store")
         try autoreleasepool {
             let old = try ModelContainer(
-                for: Version051.Expense.self, MonthlyIncome.self, BudgetPlan.self,
+                for: Version051.Expense.self, MonthlyIncome.self, Version051.BudgetPlan.self,
                 configurations: ModelConfiguration(url: url)
             )
             old.mainContext.insert(
@@ -101,7 +138,7 @@ final class TripStoreTests: XCTestCase {
             )
             old.mainContext.insert(MonthlyIncome(.init(month: 202612, cents: 310_000)))
             old.mainContext.insert(
-                BudgetPlan(.init(month: 202612, projectedIncomeCents: 300_000, spendingPercent: 50))
+                Version051.BudgetPlan(month: 202612, projectedIncomeCents: 300_000, spendingPercent: 50)
             )
             try old.mainContext.save()
         }
@@ -120,6 +157,84 @@ final class TripStoreTests: XCTestCase {
         let saved = try makeStore(at: url).makeBackup()
         XCTAssertEqual(saved.expenses.count, 2)
         XCTAssertEqual(saved.trips?.map(\.name), ["Japan"])
+    }
+
+    func testDataSavedBy060StillOpens() throws {
+        let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).store")
+        try autoreleasepool {
+            let old = try ModelContainer(
+                for: Expense.self, MonthlyIncome.self, Version051.BudgetPlan.self, Version060.Trip.self,
+                configurations: ModelConfiguration(url: url)
+            )
+            let trip = Version060.Trip(name: "Japan", currencyCode: "JPY", rateValue: 1_000_000, startDay: 20261228)
+            old.mainContext.insert(trip)
+            let expense = Expense(cents: 1_000, category: .food, details: "Ramen", date: .now, timeZone: .current)
+            expense.setTrip(trip.id, local: .init(amount: 1_000, rate: rate))
+            old.mainContext.insert(expense)
+            old.mainContext.insert(
+                Version051.BudgetPlan(month: 202612, projectedIncomeCents: 300_000, spendingPercent: 40)
+            )
+            try old.mainContext.save()
+        }
+
+        let store = try makeStore(at: url)
+        let trip = try XCTUnwrap(trips(store).active)
+        XCTAssertEqual(trip.name, "Japan")
+        XCTAssertEqual(trip.rate, rate)
+        XCTAssertNil(trip.spending(1_000, today: LocalDay()), "No budget until one is set")
+        let backup = try store.makeBackup()
+        XCTAssertEqual(backup.expenses.map(\.tripID), [trip.id])
+        XCTAssertEqual(backup.expenses.map(\.localAmount), [1_000])
+        XCTAssertEqual(
+            backup.plans, [.init(month: 202612, projectedIncomeCents: 300_000, spendingPercent: 40)],
+            "The projection still counts as entered"
+        )
+
+        try store.update(
+            trip, name: "Japan", currency: yen, rate: rate, budgetCents: 150_000, plannedEndDay: nil, endDay: nil
+        )
+        XCTAssertEqual(try makeStore(at: url).makeBackup().trips?.map(\.budgetCents), [150_000])
+    }
+
+    func testVersion3BackupsStillRestore() throws {
+        let json = """
+        {"format":"hans-backup","version":3,"expenses":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF",\
+        "cents":100,"category":"food","details":"Lunch","day":20261229,"createdAt":1798500000,\
+        "timeZoneID":"Asia/Singapore","tripID":"7F9619FF-8B86-D011-B42D-00C04FC964FF",\
+        "localAmount":115,"localRate":1150000}],"incomes":[],\
+        "plans":[{"month":202612,"projectedIncomeCents":7,"spendingPercent":50}],\
+        "trips":[{"id":"7F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Japan","currency":"JPY",\
+        "rate":1150000,"startedAt":1798400000,"startDay":20261228}]}
+        """
+        let store = try makeStore()
+        try store.restore(Backup(data: Data(json.utf8)))
+        let trip = try XCTUnwrap(trips(store).active)
+        XCTAssertNil(trip.budgetCents)
+        XCTAssertEqual(try store.context.fetch(FetchDescriptor<Expense>()).on(tripID: trip.id).totalCents, 100)
+        let plans = try XCTUnwrap(store.makeBackup().plans)
+        XCTAssertEqual(
+            Budget(incomes: [], plans: plans).projection(for: Month(key: 202612)), .init(cents: 7, source: .entered)
+        )
+    }
+
+    func testATripsBudgetIsKeptAndBackedUp() throws {
+        let store = try makeStore()
+        try store.startTrip(
+            name: "Japan", currency: yen, rate: rate, budgetCents: 150_000, plannedEndDay: LocalDay().adding(days: 9)
+        )
+        let trip = try XCTUnwrap(trips(store).active)
+        XCTAssertEqual(trip.spending(15_000, today: LocalDay())?.pace, .onTrack)
+        XCTAssertEqual(trip.spending(15_001, today: LocalDay())?.pace, .ahead)
+
+        let backup = try Backup(data: store.makeBackup().encoded())
+        let fresh = try makeStore()
+        try fresh.restore(backup)
+        XCTAssertEqual(try trips(fresh).map(\.record), [trip.record])
+
+        try store.update(
+            trip, name: "Japan", currency: yen, rate: rate, budgetCents: nil, plannedEndDay: nil, endDay: nil
+        )
+        XCTAssertNil(trip.spending(15_000, today: LocalDay()))
     }
 
     func testVersion2BackupsStillRestore() throws {
@@ -142,7 +257,7 @@ final class TripStoreTests: XCTestCase {
         let store = try makeStore()
         let trip = try startTrip(store)
         try store.add(cents: 1_000, category: .food, tripID: trip.id, local: .init(amount: 1_000, rate: rate))
-        try store.update(trip, name: "Japan", currency: yen, rate: .init(tenThousandths: 1_250_000), endDay: nil)
+        try store.update(trip, name: "Japan", currency: yen, rate: .init(tenThousandths: 1_250_000), budgetCents: nil, plannedEndDay: nil, endDay: nil)
 
         let expense = try XCTUnwrap(store.context.fetch(FetchDescriptor<Expense>()).first)
         XCTAssertEqual(expense.cents, 1_000)
@@ -174,14 +289,14 @@ final class TripStoreTests: XCTestCase {
         try store.add(cents: 1_000, category: .food, tripID: trip.id, local: .init(amount: 1_000, rate: rate))
         XCTAssertThrowsError(try store.delete(trip), "Its expense would lose its trip")
         XCTAssertThrowsError(
-            try store.update(trip, name: "Japan", currency: Currency(code: "KRW"), rate: rate, endDay: nil)
+            try store.update(trip, name: "Japan", currency: Currency(code: "KRW"), rate: rate, budgetCents: nil, plannedEndDay: nil, endDay: nil)
         )
         XCTAssertEqual(trip.currency, yen)
 
-        try store.update(trip, name: "Japan", currency: yen, rate: rate, endDay: LocalDay())
+        try store.update(trip, name: "Japan", currency: yen, rate: rate, budgetCents: nil, plannedEndDay: nil, endDay: LocalDay())
         XCTAssertNil(try trips(store).active)
         try store.startTrip(name: "Two", currency: yen, rate: rate)
-        XCTAssertThrowsError(try store.update(trip, name: "Japan", currency: yen, rate: rate, endDay: nil))
+        XCTAssertThrowsError(try store.update(trip, name: "Japan", currency: yen, rate: rate, budgetCents: nil, plannedEndDay: nil, endDay: nil))
         XCTAssertFalse(trip.isActive)
         try store.delete(XCTUnwrap(trips(store).active))
         XCTAssertEqual(try trips(store).map(\.name), ["Japan"])
@@ -200,7 +315,7 @@ final class TripStoreTests: XCTestCase {
         XCTAssertEqual(restored.expenses, backup.expenses)
         XCTAssertEqual(restored.trips, backup.trips)
 
-        try store.update(trip, name: "Tokyo", currency: yen, rate: rate, endDay: nil)
+        try store.update(trip, name: "Tokyo", currency: yen, rate: rate, budgetCents: nil, plannedEndDay: nil, endDay: nil)
         XCTAssertTrue(try store.restore(backup).isEmpty)
         XCTAssertEqual(try trips(store).map(\.name), ["Tokyo"])
     }
@@ -227,10 +342,12 @@ final class TripStoreTests: XCTestCase {
             "createdAt":1798500000,"timeZoneID":"Asia/Singapore"\(extra)}]}
             """.utf8)
         }
-        func trip(currency: String = "JPY", rate: Int = 1_150_000, startDay: Int = 20261228) -> String {
+        func trip(
+            currency: String = "JPY", rate: Int = 1_150_000, startDay: Int = 20261228, extra: String = ""
+        ) -> String {
             """
             {"id":"7F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Japan","currency":"\(currency)",\
-            "rate":\(rate),"startedAt":1798400000,"startDay":\(startDay)}
+            "rate":\(rate),"startedAt":1798400000,"startDay":\(startDay)\(extra)}
             """
         }
         func check(_ data: Data, line: UInt = #line) {
@@ -248,5 +365,9 @@ final class TripStoreTests: XCTestCase {
         check(file(trip: trip(rate: 0)))
         check(file(trip: trip(startDay: 20260230)))
         check(file(trip: trip() + "," + trip()))
+        XCTAssertNoThrow(try Backup(data: file(trip: trip(extra: #","budgetCents":1,"plannedEndDay":20261228"#))))
+        check(file(trip: trip(extra: #","budgetCents":0"#)))
+        check(file(trip: trip(extra: #","plannedEndDay":20261227"#)))
+        check(file(trip: trip(extra: #","plannedEndDay":20270230"#)))
     }
 }

@@ -8,7 +8,8 @@ enum Theme {
     static let border = adaptive(light: 0xDFE2E7, dark: 0x3E434B)
     static let accent = adaptive(light: 0x4A6F94, dark: 0x9DBEDC)
 
-    // A day's total, by how the week compares with its budget.
+    // How spending compares with its budget. The backup status and the renewal
+    // countdown use the green and the bright red too.
     static let onTrack = adaptive(light: 0x2E7D4F, dark: 0x7CCB95)
     static let ahead = adaptive(light: 0xA17A00, dark: 0xF2D05C)
     static let over = adaptive(light: 0xCF5A00, dark: 0xFF9F45)

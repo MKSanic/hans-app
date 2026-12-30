@@ -8,11 +8,28 @@ final class ScreensTests: XCTestCase {
     }
 
     /// Launches with an empty store of its own, separate from the normal data.
-    private func launchApp() -> XCUIApplication {
+    private func launchApp(renewIn hours: Double = 122.5) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchEnvironment["HANS_TEST_RENEW_HOURS"] = String(hours)
         app.launchEnvironment["HANS_TEST_STORE"] = UUID().uuidString
         app.launch()
         return app
+    }
+
+    /// An amount is a button once it has a budget to explain.
+    private func element(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    /// Taps a coloured amount, keeps its legend, and closes it again.
+    private func checkLegend(_ id: String, title: String, _ screenshot: String, in app: XCUIApplication) {
+        element(id, in: app).tap()
+        let heading = app.staticTexts[title]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Over budget"].exists)
+        capture(screenshot)
+        app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.97)).tap()
+        XCTAssertTrue(heading.waitForNonExistence(timeout: 5))
     }
 
     private func enter(_ digits: [Int], in app: XCUIApplication) {
@@ -196,6 +213,40 @@ final class ScreensTests: XCTestCase {
         capture("daily-4-next-day")
     }
 
+    func testRenewalStandsOutOnTheLastDay() {
+        let app = launchApp(renewIn: 6.5)
+        app.tabBars.buttons["Overview"].tap()
+        let renewal = element("renewal", in: app)
+        XCTAssertTrue(renewal.waitForExistence(timeout: 10))
+        XCTAssertEqual(renewal.label, "Renew in 6h")
+        capture("renew-urgent")
+    }
+
+    func testOlderDaysAreBehindShowMore() {
+        let app = launchApp()
+        add("food", [1, 2, 5, 0], in: app)
+        for (days, category) in [("8", "snack"), ("9", "fun")] {
+            app.terminate()
+            app.launchEnvironment["HANS_TEST_DAYS_LATER"] = days
+            app.launch()
+            XCTAssertTrue(app.buttons["category-food"].waitForExistence(timeout: 10))
+            add(category, [3, 0, 0], in: app)
+        }
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["expense-snack"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["expense-food"].exists, "Nine days ago")
+        capture("older-1-hidden")
+        app.buttons["Show more"].tap()
+        XCTAssertTrue(app.buttons["expense-food"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Show more"].exists)
+        app.swipeUp()
+        XCTAssertTrue(
+            app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier BEGINSWITH 'week-'")).firstMatch.exists
+        )
+        capture("older-2-shown")
+    }
+
     /// The workflow sets the simulator's appearance and passes its name in.
     func testWalkThrough() throws {
         let name = ProcessInfo.processInfo.environment["APPEARANCE"] ?? "light"
@@ -234,6 +285,7 @@ final class ScreensTests: XCTestCase {
         capture("\(name)-5-list")
         app.tabBars.buttons["Overview"].tap()
         XCTAssertTrue(app.staticTexts["backup-status"].waitForExistence(timeout: 5))
+        XCTAssertEqual(element("renewal", in: app).label, "Renew in 5 days")
         capture("\(name)-3-overview")
         checkBudget(name, in: app)
         checkTrip(name, in: app)
@@ -243,7 +295,7 @@ final class ScreensTests: XCTestCase {
     private func checkTrip(_ name: String, in app: XCUIApplication) {
         let amount = app.staticTexts["amount"]
         let note = app.staticTexts["amount-note"]
-        let total = app.staticTexts["today-total"]
+        let total = element("today-total", in: app)
         let spent = app.staticTexts["budget-spent"].label
         app.tabBars.buttons["Record"].tap()
         app.swipeDown()
@@ -292,6 +344,23 @@ final class ScreensTests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.buttons["End trip"].waitForExistence(timeout: 5))
         capture("\(name)-t8-trip")
+
+        let field = app.textFields["trip-budget"]
+        field.tap()
+        app.typeText("50")
+        let addDay = app.buttons["Add planned last day"]
+        XCTAssertTrue(addDay.waitForExistence(timeout: 5))
+        addDay.tap()
+        XCTAssertTrue(app.buttons["Remove planned last day"].waitForExistence(timeout: 5))
+        capture("\(name)-t9-budget")
+        app.buttons["Save changes"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        let tripTotal = element("trip-total", in: app)
+        XCTAssertTrue(tripTotal.waitForExistence(timeout: 5))
+        XCTAssertEqual(tripTotal.label, "$60.43")
+        XCTAssertEqual(tripTotal.value as? String, "Over the trip's budget")
+        capture("\(name)-t10-coloured")
+        checkLegend("trip-total", title: "Japan", "\(name)-t11-legend", in: app)
     }
 
     private func startTrip(_ rate: String, in app: XCUIApplication, capturing screenshot: String? = nil) {
@@ -390,6 +459,8 @@ final class ScreensTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["budget-spent"].label, "$14.30 spent")
         XCTAssertEqual(app.staticTexts["budget-state"].label, "left")
         XCTAssertTrue(app.staticTexts["budget-projected"].exists)
+        XCTAssertEqual(element("budget-left", in: app).value as? String, "On track this week")
+        XCTAssertTrue(app.buttons["income-projected"].label.contains("Projected for the month"))
         capture("\(name)-7-budget")
 
         let projected = budget.label
@@ -401,8 +472,17 @@ final class ScreensTests: XCTestCase {
         XCTAssertNotEqual(budget.label, projected)
         XCTAssertTrue(app.buttons["income-received"].label.contains("$4000.00"))
 
+        app.buttons["Next month"].tap()
+        let nextProjection = app.buttons["income-projected"].label
+        XCTAssertTrue(nextProjection.contains("Average of"), nextProjection)
+        XCTAssertTrue(nextProjection.contains("$4000.00"), nextProjection)
+        app.swipeUp()
+        capture("\(name)-7-average")
+        app.buttons["Previous month"].tap()
+        app.swipeDown()
+
         let budgetLabel = budget.label
-        let total = app.staticTexts["today-total"]
+        let total = element("today-total", in: app)
         app.tabBars.buttons["Record"].tap()
         app.swipeDown()
         XCTAssertEqual(total.value as? String, "On track this week")
@@ -430,6 +510,7 @@ final class ScreensTests: XCTestCase {
         app.tabBars.buttons["Overview"].tap()
         XCTAssertEqual(app.staticTexts["budget-state"].label, "over budget")
         capture("\(name)-9-over")
+        checkLegend("budget-left", title: "This week so far", "\(name)-9-legend", in: app)
     }
 
     /// Samples one background pixel near the left edge, halfway down.

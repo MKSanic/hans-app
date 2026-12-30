@@ -35,6 +35,7 @@ struct TripSection: View {
 
     private func row(_ trip: Trip) -> some View {
         let spent = expenses.on(tripID: trip.id)
+        let spending = trip.spending(spent.totalCents, today: today)
         return Button {
             sheet = .init(trip)
         } label: {
@@ -47,6 +48,9 @@ struct TripSection: View {
                     Text(Money.format(cents: spent.totalCents))
                         .font(.title3.bold())
                         .monospacedDigit()
+                        .fixedSize()
+                        // The coloured amount goes here, with its own tap.
+                        .opacity(spending == nil ? 1 : 0)
                 }
                 .foregroundStyle(Color.primary)
                 HStack(alignment: .firstTextBaseline) {
@@ -58,6 +62,17 @@ struct TripSection: View {
                 }
                 .font(.footnote)
                 .foregroundStyle(Color.secondary)
+                if let spending {
+                    PaceBar(spending: spending).padding(.top, 4)
+                    HStack {
+                        Text("\(Money.format(cents: abs(spending.leftCents))) \(spending.leftCents < 0 ? "over budget" : "left")")
+                        Spacer()
+                        Text("\(Money.format(cents: spending.budgetCents)) budget")
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(Color.secondary)
+                    .monospacedDigit()
+                }
             }
             .padding(.vertical, 12)
             .frame(minHeight: 60)
@@ -66,6 +81,12 @@ struct TripSection: View {
         .buttonStyle(PressableStyle())
         .accessibilityHint("Opens this trip")
         .accessibilityIdentifier("trip-row")
+        .overlay(alignment: .topTrailing) {
+            if let spending {
+                PaceAmount(cents: spent.totalCents, spending: spending, scope: .trip(trip.name), id: "trip-total")
+                    .padding(.top, 12)
+            }
+        }
     }
 
     /// "¥12,000 + $50.00 in SGD", so the two parts are never mistaken for one.

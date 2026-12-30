@@ -4,7 +4,7 @@
 the `hans` iOS app.\
 **Project name:** `hans` (always lowercase).\
 **Status:** The Record and Overview screens are built and in use (version
-0.6.0). Sections 8 and 9 say what to check and what is still open.
+0.7.0). Sections 8 and 9 say what to check and what is still open.
 
 ------------------------------------------------------------------------
 
@@ -78,7 +78,10 @@ colours are set in `hans/Design/Theme.swift`:
 | Total: dark red | `#8A1414` | `#C94040` |
 
 -   Text on the accent must stay readable in both appearances.
--   Apart from the day totals, avoid bright, saturated colours, and avoid copying Duolingo's palette.
+-   The five total colours are also used for what's left this week, the budget
+    bars and a trip's total. Green and bright red also mark the last backup, and
+    red the renewal label on its last day. Apart from these, avoid bright,
+    saturated colours, and avoid copying Duolingo's palette.
 
 The app icon is a lowercase sky-blue (`#87CEEB`) "h" on black. The user
 likes these colours. The stem must stand well above the arch, because an
@@ -164,14 +167,19 @@ From top to bottom:
 -   The prompt "What did you spend on?"
 -   The seven category buttons.
 -   **Today**, with its total and expenses, newest first.
--   Every earlier day in the same form, newest first, titled "Yesterday" or
-    with its date.
+-   The 7 days before today in the same form, newest first, titled "Yesterday"
+    or with its date. "Show more" adds 7 more recorded days with each tap, until
+    every day is shown.
+-   A clear line where one week ends and another starts, labelled with the
+    week's dates. Weeks start on Monday.
 -   Persistent bottom navigation.
 
 An expense's details, if any, show under its category. A trip expense stays
 under its day with a small plane, its local amount, and the SGD value below. A day's total is
 green, yellow, orange, bright red or dark red, by how the week compares with
 its budget (see `handoff.md`, Budget). VoiceOver reads the same in words.
+Tapping the total opens a small legend: the five colours, when each applies, and
+its limits in dollars.
 
 Tapping an expense opens it for editing. Until the 3-day lock is built
 (Phase 2), this works for every day. There is no calendar button; the
@@ -241,19 +249,26 @@ Do not combine unrelated metrics into an arbitrary overall score.
 
 From top to bottom:
 
+-   The title, with the renewal countdown at its right: small and grey, such as
+    "Renew in 5 days", then a solid red label under 24 hours.
 -   **This week**: what's left or how much over budget, a bar, spent, budget,
-    and a note when projected income is used. Only the day totals on Record
-    are coloured by pace.
--   **Income**: received income for a chosen month, projected monthly income,
-    and the spending share in steps of 5%.
+    and a note when projected income is used. The amount and the bar have the
+    same five colours as the day totals, and tapping the amount opens the
+    legend. A marker on the bar shows how far through the week it is.
+-   **Income**: for a chosen month, received income and "Projected for the
+    month", which says when it is an average, and the spending share in steps
+    of 5%.
 -   **Trips**, hidden until there is one: each trip's dates, total in SGD, and
-    what was paid in each currency. Tapping one opens its form.
+    what was paid in each currency. With a budget it also has the colours, the
+    bar and the legend. Tapping one opens its form, which holds the optional
+    budget and planned last day.
 -   **Backup**, described below.
 
 Until the budget is set up, one "Weekly budget" card asks for the projected
 income instead of the first two.
 
-Backup shows the last backup time, "Back up now", the
+Backup shows the last backup time, green if it was today and red if it was
+earlier or never, "Back up now", the
 daily backup folder, and "Restore from a file". If the daily backup fails, a
 message appears here and the Overview tab gets a badge.
 
@@ -316,7 +331,6 @@ Do not silently treat these as settled:
 
 -   Whether Record should also show the weekly budget.
 -   How a locked day, a correction and a late entry look.
--   How far back Record should list days once there are many.
 -   A final app icon, if the "h" is ever replaced.
 -   Fine details of type sizes, corner radii and animation.
 

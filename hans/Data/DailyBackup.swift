@@ -18,6 +18,11 @@ struct DailyBackup {
 
     var defaults = UserDefaults.hans
 
+    /// `lastBackup` is the saved time of the last backup, or 0 if there is none.
+    static func isBackedUp(on day: LocalDay, lastBackup: Double) -> Bool {
+        lastBackup > 0 && LocalDay(Date(timeIntervalSince1970: lastBackup)) == day
+    }
+
     /// Remembers the folder, so it only has to be chosen once.
     func setFolder(_ url: URL) throws {
         let bookmark = try BackupFile.withAccess(to: url) { try url.bookmarkData() }

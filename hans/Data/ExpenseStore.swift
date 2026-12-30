@@ -42,15 +42,33 @@ struct ExpenseStore {
         try save()
     }
 
-    func startTrip(name: String, currency: Currency, rate: ExchangeRate, date: Date = .current) throws {
+    func startTrip(
+        name: String,
+        currency: Currency,
+        rate: ExchangeRate,
+        budgetCents: Int? = nil,
+        plannedEndDay: LocalDay? = nil,
+        date: Date = .current
+    ) throws {
         try requireNoActiveTrip()
-        context.insert(Trip(name: name, currency: currency, rate: rate, date: date))
+        context.insert(Trip(
+            name: name, currency: currency, rate: rate,
+            budgetCents: budgetCents, plannedEndDay: plannedEndDay, date: date
+        ))
         try save()
     }
 
     /// A new rate applies from now on: expenses already recorded keep theirs.
     /// `endDay` ends the trip, and nil keeps it on or resumes it.
-    func update(_ trip: Trip, name: String, currency: Currency, rate: ExchangeRate, endDay: LocalDay?) throws {
+    func update(
+        _ trip: Trip,
+        name: String,
+        currency: Currency,
+        rate: ExchangeRate,
+        budgetCents: Int?,
+        plannedEndDay: LocalDay?,
+        endDay: LocalDay?
+    ) throws {
         if !trip.isActive, endDay == nil { try requireNoActiveTrip() }
         if currency != trip.currency, try expenses(on: trip).contains(where: { $0.local != nil }) {
             throw TripError.currencyInUse
@@ -58,6 +76,8 @@ struct ExpenseStore {
         trip.name = name
         trip.currency = currency
         trip.rate = rate
+        trip.budgetCents = budgetCents
+        trip.plannedEndDay = plannedEndDay?.key
         trip.endDay = endDay?.key
         try save()
     }
@@ -94,16 +114,39 @@ struct ExpenseStore {
         try save()
     }
 
-    /// Applies from the current month, so earlier months keep the plan they had.
-    func setPlan(projectedIncomeCents: Int, spendingPercent: Int, date: Date = .current) throws {
-        let key = LocalDay(date).month.key
-        let existing = try context.fetch(FetchDescriptor<BudgetPlan>(predicate: #Predicate { $0.month == key })).first
-        if let existing {
-            existing.projectedIncomeCents = projectedIncomeCents
-            existing.spendingPercent = spendingPercent
+    /// Only for that month. Nil removes it, so the month uses the average again.
+    /// The first projection sets the budget up.
+    func setProjection(_ cents: Int?, for month: Month) throws {
+        let plans = try context.fetch(FetchDescriptor<BudgetPlan>())
+        let existing = plans.first { $0.month == month.key }
+        if let cents {
+            if let existing {
+                existing.projectedIncomeCents = cents
+                existing.isShareOnly = false
+            } else {
+                // The month keeps the share it already had.
+                let percent = Budget(incomes: [], plans: plans).spendingPercent(for: month)
+                context.insert(BudgetPlan(.init(
+                    month: month.key, projectedIncomeCents: cents,
+                    spendingPercent: percent ?? Budget.defaultSpendingPercent
+                )))
+            }
         } else {
+            existing?.isShareOnly = true
+        }
+        try save()
+    }
+
+    /// Applies from the current month, so earlier months keep the share they had.
+    func setSpendingPercent(_ percent: Int, date: Date = .current) throws {
+        let month = LocalDay(date).month
+        let plans = try context.fetch(FetchDescriptor<BudgetPlan>())
+        for plan in plans where plan.month >= month.key { plan.spendingPercent = percent }
+        if !plans.contains(where: { $0.month == month.key }),
+           let projection = Budget(incomes: [], plans: plans).projection(for: month) {
             context.insert(BudgetPlan(.init(
-                month: key, projectedIncomeCents: projectedIncomeCents, spendingPercent: spendingPercent
+                month: month.key, projectedIncomeCents: projection.cents,
+                spendingPercent: percent, isShareOnly: true
             )))
         }
         try save()

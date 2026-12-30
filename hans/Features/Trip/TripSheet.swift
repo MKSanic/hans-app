@@ -27,6 +27,9 @@ struct TripSheet: View {
     @State private var name: String
     @State private var currency: Currency?
     @State private var rateText: String
+    @State private var budgetText: String
+    /// Nil if no last day is planned.
+    @State private var plannedEnd: Date?
     @State private var isFinished = false
     @State private var saveFailed = false
 
@@ -37,6 +40,8 @@ struct TripSheet: View {
         _name = State(initialValue: record?.name ?? "")
         _currency = State(initialValue: record.map { Currency(code: $0.currency) })
         _rateText = State(initialValue: record.map { ExchangeRate(tenThousandths: $0.rate).text } ?? "")
+        _budgetText = State(initialValue: record?.budgetCents.map(Money.text) ?? "")
+        _plannedEnd = State(initialValue: record?.plannedEndDay.map { LocalDay(key: $0).noon })
     }
 
     var body: some View {
@@ -64,7 +69,7 @@ struct TripSheet: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
         .tint(Theme.accent)
-        .presentationDetents([.height(trip == nil ? 440 : 540)])
+        .presentationDetents([.height((trip == nil ? 490 : 600) + (hasBudget ? 52 : 0))])
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.background)
         .alert("Couldn't save", isPresented: $saveFailed) {
@@ -101,8 +106,8 @@ struct TripSheet: View {
                     .disabled(currency == nil)
                     .accessibilityLabel("Exchange rate for S$1")
                     .accessibilityIdentifier("trip-rate")
-                    // Typing replaces the old rate. Otherwise a tap can put the
-                    // cursor before it, turning 100 into 125100.
+                    // Typing replaces the old rate or budget. Otherwise a tap can
+                    // put the cursor before it, turning 100 into 125100.
                     .onReceive(
                         NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)
                     ) { notification in
@@ -112,12 +117,56 @@ struct TripSheet: View {
                     }
             }
             .frame(minHeight: 52)
+            Divider()
+            HStack {
+                Text("Budget in SGD")
+                TextField("Optional", text: $budgetText)
+                    .keyboardType(.decimalPad)
+                    .monospacedDigit()
+                    .multilineTextAlignment(.trailing)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Budget in SGD, optional")
+                    .accessibilityIdentifier("trip-budget")
+            }
+            .frame(minHeight: 52)
+            if hasBudget {
+                Divider()
+                plannedEndRow.frame(minHeight: 52)
+            }
         }
         .padding(.horizontal, 16)
         .background(Theme.surface, in: .rect(cornerRadius: Theme.cornerRadius))
         .overlay {
             RoundedRectangle(cornerRadius: Theme.cornerRadius)
                 .strokeBorder(Theme.border)
+        }
+    }
+
+    @ViewBuilder
+    private var plannedEndRow: some View {
+        HStack {
+            Text("Planned last day")
+            Spacer()
+            if let end = plannedEnd {
+                DatePicker(
+                    "Planned last day",
+                    selection: Binding(get: { end }, set: { plannedEnd = $0 }),
+                    in: startDay.noon...,
+                    displayedComponents: .date
+                )
+                .labelsHidden()
+                Button { plannedEnd = nil } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 44)
+                        .contentShape(.rect)
+                }
+                .accessibilityLabel("Remove planned last day")
+            } else {
+                Button("Add") { plannedEnd = max(LocalDay().noon, startDay.noon) }
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Add planned last day")
+            }
         }
     }
 
@@ -184,7 +233,12 @@ struct TripSheet: View {
 
     private var rate: ExchangeRate? { ExchangeRate(rateText) }
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var canSave: Bool { !trimmedName.isEmpty && currency != nil && rate != nil }
+    private var canSave: Bool { !trimmedName.isEmpty && currency != nil && rate != nil && (!hasBudget || budgetCents != nil) }
+
+    private var startDay: LocalDay { record.map { LocalDay(key: $0.startDay) } ?? LocalDay() }
+    private var hasBudget: Bool { !budgetText.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var budgetCents: Int? { Money.cents(from: budgetText) }
+    private var plannedEndDay: LocalDay? { hasBudget ? plannedEnd.map { LocalDay($0) } : nil }
 
     /// The example shows at once if a rate was typed the wrong way round.
     private var note: String {
@@ -193,6 +247,7 @@ struct TripSheet: View {
             let amount = 1_000 * currency.unit
             parts.append("\(currency.format(amount)) is \(Money.format(cents: rate.cents(for: amount, in: currency))).")
         }
+        if hasBudget && budgetCents == nil { parts.append("Enter the budget as an amount, such as 1500 or 1500.50.") }
         parts.append(
             trip == nil
                 ? "Trip spending stays out of your weekly budget. You can change the rate at any time."
@@ -207,16 +262,25 @@ struct TripSheet: View {
             if let trip {
                 try store.update(
                     trip, name: trimmedName, currency: currency, rate: rate,
+                    budgetCents: budgetCents, plannedEndDay: plannedEndDay,
                     endDay: record?.endDay.map(LocalDay.init(key:))
                 )
             } else {
-                try store.startTrip(name: trimmedName, currency: currency, rate: rate)
+                try store.startTrip(
+                    name: trimmedName, currency: currency, rate: rate,
+                    budgetCents: budgetCents, plannedEndDay: plannedEndDay
+                )
             }
         }
     }
 
     private func setEndDay(_ day: LocalDay?, for trip: Trip) {
-        finish { try $0.update(trip, name: trip.name, currency: trip.currency, rate: trip.rate, endDay: day) }
+        finish {
+            try $0.update(
+                trip, name: trip.name, currency: trip.currency, rate: trip.rate,
+                budgetCents: trip.budgetCents, plannedEndDay: trip.plannedEndDay.map(LocalDay.init(key:)), endDay: day
+            )
+        }
     }
 
     private func finish(_ change: (ExpenseStore) throws -> Void) {

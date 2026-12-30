@@ -1,11 +1,12 @@
 import SwiftData
 import SwiftUI
 
-/// Sets the real income for one month, or the projected income.
+/// Sets the real or the projected income for one month.
 struct IncomeSheet: View {
     enum Target: Hashable, Identifiable {
         case month(Month, cents: Int?)
-        case projected(cents: Int?, percent: Int)
+        /// `cents` is nil if the month has no projection of its own.
+        case projected(Month, cents: Int?, canUseAverage: Bool)
 
         var id: Self { self }
     }
@@ -21,7 +22,7 @@ struct IncomeSheet: View {
     init(target: Target) {
         self.target = target
         switch target {
-        case .month(_, let cents), .projected(let cents, _):
+        case .month(_, let cents), .projected(_, let cents, _):
             _entry = State(initialValue: AmountEntry(cents: cents ?? 0))
         }
     }
@@ -67,6 +68,13 @@ struct IncomeSheet: View {
                     .frame(minHeight: 44)
                     .disabled(isFinished)
                 }
+                if case .projected(let month, .some, canUseAverage: true) = target {
+                    Button("Remove and use the average") {
+                        finish { try $0.setProjection(nil, for: month) }
+                    }
+                    .frame(minHeight: 44)
+                    .disabled(isFinished)
+                }
             }
         }
         .padding(20)
@@ -86,14 +94,14 @@ struct IncomeSheet: View {
     private var title: String {
         switch target {
         case .month(let month, _): "\(month.title) income"
-        case .projected: "Projected income"
+        case .projected(let month, _, _): "\(month.title) projection"
         }
     }
 
     private var explanation: String {
         switch target {
         case .month: "Total received this month"
-        case .projected: "What you expect to receive each month"
+        case .projected: "What you expect to receive this month"
         }
     }
 
@@ -108,8 +116,8 @@ struct IncomeSheet: View {
             switch target {
             case .month(let month, _):
                 try store.setIncome(entry.cents, for: month)
-            case .projected(_, let percent):
-                try store.setPlan(projectedIncomeCents: entry.cents, spendingPercent: percent)
+            case .projected(let month, _, _):
+                try store.setProjection(entry.cents, for: month)
             }
         }
     }
