@@ -562,6 +562,13 @@ a projection for each month, trip budgets, and a green or red last backup.
 iloader shows, and that existing expenses, income and trips are all there after
 updating.
 
+**Open, before updating the iPhone to iOS 26:** on the iOS 26.5 simulator,
+"Restore from a file" lists the backup but tapping it does nothing, so hans
+never gets the file. Tapping again and reopening hans first didn't help. The
+cause is unknown, and may be the simulator. Restoring works on the iOS 18
+simulator, and choosing a folder works on both. `testBackupBringsBackADeletedExpense`
+fails on `macos-26` because of this.
+
 Next, as a separate version:
 
 -   3-day edit window, then locked historical ledgers.
