@@ -573,6 +573,8 @@ Next, as a separate version:
 
 -   3-day edit window, then locked historical ledgers.
 -   Linked corrections and late entries.
+    The user asked on 31 Dec 2026 how to add an expense for the previous day.
+    A day button on the amount screen was suggested, and they chose to wait.
 -   Basic weekly summary.
 
 ### Phase 3 --- Quests and reward wallet
