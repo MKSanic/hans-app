@@ -137,7 +137,7 @@ final class ProjectionTests: XCTestCase {
         XCTAssertEqual(
             Budget(incomes: [], plans: plans).projection(for: january), .init(cents: 111, source: .carried)
         )
-        XCTAssertNil(Budget(incomes: [], plans: []).projection(for: january))
+        XCTAssertNil(Budget(incomes: [Budget.Income](), plans: [Budget.Plan]()).projection(for: january))
     }
 
     func testAnEnteredProjectionWinsOverTheMeanInItsMonthOnly() {
