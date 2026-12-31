@@ -96,20 +96,30 @@ private struct PaceLegend: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
-            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
-                row(.onTrack, spending.budgetSoFarCents == nil ? "Within budget" : "Within the days so far",
-                    upTo(spending.budgetSoFarCents ?? spending.budgetCents))
-                row(.ahead, spending.budgetSoFarCents == nil ? "Needs a planned last day" : "Ahead of the days so far",
-                    canBeAhead ? upTo(spending.budgetCents) : "\u{2013}")
-                row(.over, "Over budget", upTo(spending.oneAndAHalfCents))
-                row(.farOver, "Over 1.5\u{00D7} budget", upTo(spending.doubleCents))
-                row(.doubleOver, "Over 2\u{00D7} budget", "above \(Money.format(cents: spending.doubleCents))")
+            // Beside an amount on the right there can be too little room, so the
+            // whole table gets smaller rather than cutting a line off.
+            ViewThatFits(in: .horizontal) {
+                table(.footnote)
+                table(.caption)
+                table(.caption2).minimumScaleFactor(0.6)
             }
         }
         .padding(16)
         .presentationBackground(Theme.surface)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pace-legend")
+    }
+
+    private func table(_ font: Font) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+            row(font, .onTrack, spending.budgetSoFarCents == nil ? "Within budget" : "Within the days so far",
+                upTo(spending.budgetSoFarCents ?? spending.budgetCents))
+            row(font, .ahead, spending.budgetSoFarCents == nil ? "Needs a planned last day" : "Ahead of the days so far",
+                canBeAhead ? upTo(spending.budgetCents) : "\u{2013}")
+            row(font, .over, "Over budget", upTo(spending.oneAndAHalfCents))
+            row(font, .farOver, "Over 1.5\u{00D7} budget", upTo(spending.doubleCents))
+            row(font, .doubleOver, "Over 2\u{00D7} budget", "above \(Money.format(cents: spending.doubleCents))")
+        }
     }
 
     private var title: String {
@@ -126,7 +136,7 @@ private struct PaceLegend: View {
 
     private func upTo(_ cents: Int) -> String { "up to \(Money.format(cents: cents))" }
 
-    private func row(_ pace: Spending.Pace, _ condition: String, _ limit: String) -> some View {
+    private func row(_ font: Font, _ pace: Spending.Pace, _ condition: String, _ limit: String) -> some View {
         GridRow {
             Circle().fill(pace.color).frame(width: 10, height: 10)
             Text(condition)
@@ -134,7 +144,7 @@ private struct PaceLegend: View {
                 .monospacedDigit()
                 .gridColumnAlignment(.trailing)
         }
-        .font(.footnote.weight(pace == spending.pace ? .bold : .regular))
+        .font(font.weight(pace == spending.pace ? .bold : .regular))
         .lineLimit(1)
     }
 }

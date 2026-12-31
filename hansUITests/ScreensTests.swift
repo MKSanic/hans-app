@@ -156,9 +156,14 @@ final class ScreensTests: XCTestCase {
         let found = file.waitForExistence(timeout: 20)
         capture("backup-2-open")
         XCTAssertTrue(found)
-        file.tap()
         let restore = app.alerts.buttons["Restore"]
-        XCTAssertTrue(restore.waitForExistence(timeout: 10))
+        // iOS 26's file screen can ignore a tap and stay open, so tap the
+        // file's picture, and again only while that screen is still there.
+        for _ in 1...3 where !restore.exists && file.exists {
+            file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+            if restore.waitForExistence(timeout: 10) { break }
+        }
+        XCTAssertTrue(restore.exists)
         capture("backup-3-confirm")
         restore.tap()
         XCTAssertTrue(app.staticTexts["restore-result"].waitForExistence(timeout: 5))
