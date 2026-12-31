@@ -144,6 +144,10 @@ final class ScreensTests: XCTestCase {
         app.buttons["Delete"].firstMatch.tap()
         XCTAssertTrue(app.buttons["expense-food"].waitForNonExistence(timeout: 5))
 
+        // Reopened, to see whether iOS 26's file screen only stops answering
+        // taps when the save screen was used before it.
+        app.terminate()
+        app.launch()
         app.tabBars.buttons["Overview"].tap()
         app.buttons["Restore from a file"].tap()
         let file = app.cells.containing(NSPredicate(format: "label CONTAINS 'hans backup'")).firstMatch
@@ -157,13 +161,8 @@ final class ScreensTests: XCTestCase {
         capture("backup-2-open")
         XCTAssertTrue(found)
         let restore = app.alerts.buttons["Restore"]
-        // iOS 26's file screen can ignore a tap and stay open, so tap the
-        // file's picture, and again only while that screen is still there.
-        for _ in 1...3 where !restore.exists && file.exists {
-            file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
-            if restore.waitForExistence(timeout: 10) { break }
-        }
-        XCTAssertTrue(restore.exists)
+        file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        XCTAssertTrue(restore.waitForExistence(timeout: 20))
         capture("backup-3-confirm")
         restore.tap()
         XCTAssertTrue(app.staticTexts["restore-result"].waitForExistence(timeout: 5))
