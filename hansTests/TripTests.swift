@@ -229,7 +229,9 @@ final class TripStoreTests: XCTestCase {
         let backup = try Backup(data: store.makeBackup().encoded())
         let fresh = try makeStore()
         try fresh.restore(backup)
-        XCTAssertEqual(try trips(fresh).map(\.record), [trip.record])
+        XCTAssertEqual(try trips(fresh).map(\.record), backup.trips)
+        XCTAssertEqual(try trips(fresh).map(\.budgetCents), [150_000])
+        XCTAssertEqual(try trips(fresh).map(\.plannedEndDay), [LocalDay().adding(days: 9).key])
 
         try store.update(
             trip, name: "Japan", currency: yen, rate: rate, budgetCents: nil, plannedEndDay: nil, endDay: nil

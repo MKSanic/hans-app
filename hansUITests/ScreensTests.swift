@@ -24,12 +24,13 @@ final class ScreensTests: XCTestCase {
     /// Taps a coloured amount, keeps its legend, and closes it again.
     private func checkLegend(_ id: String, title: String, _ screenshot: String, in app: XCUIApplication) {
         element(id, in: app).tap()
-        let heading = app.staticTexts[title]
-        XCTAssertTrue(heading.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Over budget"].exists)
+        // A trip's name is also on the page behind, so wait for the legend itself.
+        let line = app.staticTexts["Over budget"]
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts[title].exists)
         capture(screenshot)
         app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.97)).tap()
-        XCTAssertTrue(heading.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(line.waitForNonExistence(timeout: 5))
     }
 
     private func enter(_ digits: [Int], in app: XCUIApplication) {
